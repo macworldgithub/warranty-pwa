@@ -222,6 +222,57 @@ export const IssueLoanerWizardScreen: React.FC<
   const [licenceExpiry, setLicenceExpiry] = useState('');
   const [customerVehicleRego, setCustomerVehicleRego] = useState('');
   const [customerVehicleModel, setCustomerVehicleModel] = useState('');
+  const [customerVehicleState, setCustomerVehicleState] = useState<RegistrationState>('VIC');
+  const [customerLookupAttempt, setCustomerLookupAttempt] = useState(0);
+  const [customerLookupStatus, setCustomerLookupStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [customerLookupMessage, setCustomerLookupMessage] = useState('');
+  const customerLookupRequest = useRef(0);
+  const customerModelEdited = useRef(false);
+
+  const resetCustomerVehicleLookup = () => {
+    customerLookupRequest.current += 1;
+    customerModelEdited.current = false;
+    setCustomerVehicleModel('');
+    setCustomerLookupStatus('idle');
+    setCustomerLookupMessage('');
+  };
+
+  useEffect(() => {
+    const request = ++customerLookupRequest.current;
+    const rego = normalizeRegistration(customerVehicleRego);
+    if (!/^[A-Z0-9]{1,9}$/.test(rego) || rego === 'TBA') return;
+    setCustomerLookupStatus('loading');
+    setCustomerLookupMessage('Looking up customer vehicle…');
+    const timer = setTimeout(async () => {
+      try {
+        const result = await vehicleApi.decodeRego(rego, customerVehicleState);
+        if (request !== customerLookupRequest.current) return;
+        if (normalizeRegistration(result.rego || '') !== rego || result.state !== customerVehicleState) {
+          throw new Error('Registration mismatch');
+        }
+        const vehicleMake = result.make === 'Unknown' ? '' : result.make;
+        const description = [result.year, vehicleMake, result.model].filter(Boolean).join(' ');
+        if (!description) throw new Error('Vehicle details unavailable');
+        if (!customerModelEdited.current) setCustomerVehicleModel(description);
+        setCustomerVehicleState(result.state);
+        setCustomerLookupStatus('success');
+        setCustomerLookupMessage(vehicleMake && result.model
+          ? `Customer vehicle found (${result.state}). Please verify the model below.`
+          : `Customer vehicle found (${result.state}). Check and complete the model below.`);
+      } catch (error: any) {
+        if (request !== customerLookupRequest.current) return;
+        setCustomerLookupStatus('error');
+        setCustomerLookupMessage(error?.statusCode === 404
+          ? 'No customer vehicle found. Check the rego and state, or enter the model manually.'
+          : 'Unable to look up the customer vehicle. Retry, or enter the model manually.');
+      }
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      customerLookupRequest.current += 1;
+    };
+  }, [customerVehicleRego, customerVehicleState, customerLookupAttempt]);
+
   const [birthYear, setBirthYear] = useState('');
   const [licenceSighted, setLicenceSighted] = useState(false);
   const [licencePhotoUri, setLicencePhotoUri] = useState<string>('');
@@ -908,7 +959,7 @@ export const IssueLoanerWizardScreen: React.FC<
               </View>
 
               {/* Customer Vehicle In For Work */}
-              <View style={styles.formRow}>
+              <View style={[styles.formRow, { alignItems: 'flex-end' }]}>
                 <View
                   style={[
                     styles.inputGroup,
@@ -921,22 +972,56 @@ export const IssueLoanerWizardScreen: React.FC<
                   <TextInput
                     style={styles.input}
                     placeholder="e.g. 1BY-9EV"
+                    accessibilityLabel="Customer vehicle registration"
                     placeholderTextColor="#94A3B8"
                     autoCapitalize="characters"
                     value={customerVehicleRego}
-                    onChangeText={setCustomerVehicleRego}
+                    onChangeText={value => {
+                      const rego = normalizeRegistration(value);
+                      if (rego === customerVehicleRego) return;
+                      resetCustomerVehicleLookup();
+                      setCustomerVehicleRego(rego);
+                    }}
                   />
                 </View>
-                <View style={[styles.inputGroup, { flex: 1.3 }]}>
-                  <Text style={styles.inputLabel}>Customer Vehicle Model</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="e.g. 2024 BYD ATTO 3"
-                    placeholderTextColor="#94A3B8"
-                    value={customerVehicleModel}
-                    onChangeText={setCustomerVehicleModel}
-                  />
+                <View style={[styles.inputGroup, { flex: 1 }]}>
+                  <Text style={styles.inputLabel}>Customer Vehicle State</Text>
+                  <select
+                    aria-label="Customer vehicle registration state"
+                    value={customerVehicleState}
+                    style={{ width: '100%', minWidth: 0, minHeight: 42, padding: '10px 12px', border: '1px solid #CBD5E1', borderRadius: 10, background: '#F8FAFC', color: '#0F172A', fontSize: 14, fontFamily: 'inherit' }}
+                    onChange={event => {
+                      resetCustomerVehicleLookup();
+                      setCustomerVehicleState(event.target.value as RegistrationState);
+                    }}
+                  >
+                    {REGISTRATION_STATES.map(state => <option key={state} value={state}>{state}</option>)}
+                  </select>
                 </View>
+              </View>
+
+              {!!customerLookupMessage && (
+                <View style={styles.lookupFeedback}>
+                  {customerLookupStatus === 'loading' && <ActivityIndicator size="small" color="#D71920" />}
+                  <Text accessibilityRole={customerLookupStatus === 'error' ? 'alert' : undefined} accessibilityLiveRegion="polite" style={styles.lookupMessage}>{customerLookupMessage}</Text>
+                  {customerLookupStatus === 'error' && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry customer vehicle lookup" onPress={() => setCustomerLookupAttempt(attempt => attempt + 1)}>
+                      <Text style={styles.lookupRetry}>Retry lookup</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Customer Vehicle Model</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 2024 BYD ATTO 3"
+                  accessibilityLabel="Customer vehicle model"
+                  placeholderTextColor="#94A3B8"
+                  value={customerVehicleModel}
+                  onChangeText={value => { customerModelEdited.current = true; setCustomerVehicleModel(value); }}
+                />
               </View>
 
               <View style={styles.inputGroup}>
@@ -972,10 +1057,11 @@ export const IssueLoanerWizardScreen: React.FC<
                     { flex: 0.8, marginRight: spacing.sm },
                   ]}
                 >
-                  <Text style={styles.inputLabel}>State</Text>
+                  <Text style={styles.inputLabel}>Licence State</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="VIC"
+                    accessibilityLabel="Driver licence state"
                     placeholderTextColor="#94A3B8"
                     autoCapitalize="characters"
                     value={licenceState}
