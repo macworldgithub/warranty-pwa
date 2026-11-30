@@ -56,7 +56,7 @@ test('Rego lookup shows vehicle details and saves the returned VIN with the regi
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   await page.getByLabel('Rego', { exact: true }).fill('abc123');
-  await expect(page.getByText('Take Photos', { exact: true }).locator('../..')).toHaveAttribute('aria-disabled', 'true');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/rego-entry.png' });
@@ -88,14 +88,16 @@ test('lookup failure supports retry and manual capture', async ({ page }) => {
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   await page.getByLabel('Rego', { exact: true }).fill('ABC123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Unable to look up this registration');
   await expect(page.getByText('Take Photos', { exact: true }).locator('../..')).not.toHaveAttribute('aria-disabled', 'true');
   state.fail = false;
   await page.getByText('Retry lookup', { exact: true }).click();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toBeVisible();
   expect(state.lookups).toHaveLength(2);
-  await page.getByLabel('Rego', { exact: true }).fill('MANUAL');
   state.fail = true;
+  await page.getByLabel('Rego', { exact: true }).fill('MANUAL');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toHaveCount(0);
   await page.getByText('Take Photos', { exact: true }).click();
@@ -115,12 +117,14 @@ test('switching identifier modes discards an in-flight Rego result and preserves
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   const started = page.waitForRequest('**/vehicle/decode-rego');
   await page.getByLabel('Rego', { exact: true }).fill('ABC123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await started;
   await page.getByRole('button', { name: 'VIN', exact: true }).click();
   const completed = page.waitForResponse('**/vehicle/decode-rego');
   release!();
   await completed;
   await page.getByLabel('VIN', { exact: true }).fill(vehicle.vin);
+  await page.getByText('Look Up VIN', { exact: true }).click();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toBeVisible();
   await expect(page.getByText(/Stale make/)).toHaveCount(0);
   await page.getByText('Take Photos', { exact: true }).click();
@@ -130,31 +134,29 @@ test('switching identifier modes discards an in-flight Rego result and preserves
 
 test('requires a state before requesting a report and rejects a mismatched state', async ({ page }) => {
   const state = await openInspection(page);
-  await page.clock.install();
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Rego', { exact: true }).fill('abc-123');
-  await page.clock.runFor(1000);
+  await expect(page.getByText('Look Up Rego', { exact: true }).locator('../..')).toHaveAttribute('aria-disabled', 'true');
   expect(state.lookups).toHaveLength(0);
   await expect(page.getByText('Take Photos', { exact: true }).locator('../..')).toHaveAttribute('aria-disabled', 'true');
   await page.getByLabel('Registration state', { exact: true }).selectOption('NSW');
-  await page.clock.runFor(1000);
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Unable to look up this registration');
   expect(state.lookups).toEqual([{ rego: 'ABC123', state: 'NSW' }]);
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toHaveCount(0);
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
-  await page.clock.runFor(1000);
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toBeVisible();
   expect(state.lookups).toHaveLength(2);
 });
 
 test('invalid plates never send lookup requests or enable capture', async ({ page }) => {
   const state = await openInspection(page);
-  await page.clock.install();
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   for (const plate of ['ABC$123', 'ABCDEFGHIJ', '---', '']) {
     await page.getByLabel('Rego', { exact: true }).fill(plate);
-    await page.clock.runFor(1000);
+    await expect(page.getByText('Look Up Rego', { exact: true }).locator('../..')).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByText('Take Photos', { exact: true }).locator('../..')).toHaveAttribute('aria-disabled', 'true');
   }
   expect(state.lookups).toHaveLength(0);
@@ -165,10 +167,12 @@ test('a no-match result allows manual capture without retaining stale vehicle de
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   await page.getByLabel('Rego', { exact: true }).fill('ABC123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toBeVisible();
   state.fail = true;
   state.failStatus = 404;
   await page.getByLabel('Rego', { exact: true }).fill('NOTFOUND');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Unable to look up this registration');
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('booran-token'))).toBe('rego-test-token');
@@ -183,6 +187,7 @@ test('a network failure leaves the session signed in and supports manual capture
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   await page.getByLabel('Rego', { exact: true }).fill('ABC123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Unable to look up this registration');
   expect(await page.evaluate(() => sessionStorage.getItem('booran-token'))).toBe('rego-test-token');
   await page.getByText('Take Photos', { exact: true }).click();
@@ -206,8 +211,10 @@ test('editing a Rego discards a delayed result for the previous plate', async ({
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   const started = page.waitForRequest('**/vehicle/decode-rego');
   await page.getByLabel('Rego', { exact: true }).fill('ABC123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await started;
   await page.getByLabel('Rego', { exact: true }).fill('NEW123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByText('2020 Toyota Camry', { exact: true })).toBeVisible();
   const completed = page.waitForResponse(response => response.url().endsWith('/vehicle/decode-rego') && response.request().postDataJSON().rego === 'ABC123');
   release!();
@@ -225,6 +232,7 @@ test('Rego details and capture fit the desktop layout', async ({ page }) => {
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   await page.getByLabel('Rego', { exact: true }).fill('ABC123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByText('Take Photos', { exact: true }).click();
@@ -243,6 +251,7 @@ test('Rego search finds an older saved inspection without a VIN', async ({ page 
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   await page.getByLabel('Rego', { exact: true }).fill('ABC123');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect(page.getByText('2003 Honda Accord', { exact: true })).toBeVisible();
   await page.getByText('Search Saved Inspections', { exact: true }).click();
   await expect(page.getByText('2010 Ford Falcon', { exact: true })).toBeVisible();
@@ -276,6 +285,7 @@ test('live InfoAgent lookup populates the PWA and saves its normalized vehicle d
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
   await page.getByLabel('Registration state', { exact: true }).selectOption('VIC');
   await page.getByLabel('Rego', { exact: true }).fill('test01');
+  await page.getByText('Look Up Rego', { exact: true }).click();
   await expect.poll(() => liveVehicle?.provider, { timeout: 30000 }).toBe('InfoAgent NEVDIS');
   const name = [liveVehicle.year, liveVehicle.make, liveVehicle.model].filter(Boolean).join(' ');
   await expect(page.getByText(name, { exact: true })).toBeVisible();

@@ -224,6 +224,9 @@ export const IssueLoanerWizardScreen: React.FC<
   const [customerVehicleModel, setCustomerVehicleModel] = useState('');
   const [customerVehicleState, setCustomerVehicleState] = useState<RegistrationState>('VIC');
   const [customerLookupAttempt, setCustomerLookupAttempt] = useState(0);
+  const [customerLookupRequestKey, setCustomerLookupRequestKey] = useState('');
+  const customerLookupKey = normalizeRegistration(customerVehicleRego) + ':' + customerVehicleState;
+  const canLookUpCustomerRego = /^[A-Z0-9]{1,9}$/.test(normalizeRegistration(customerVehicleRego)) && normalizeRegistration(customerVehicleRego) !== 'TBA';
   const [customerLookupStatus, setCustomerLookupStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [customerLookupMessage, setCustomerLookupMessage] = useState('');
   const customerLookupRequest = useRef(0);
@@ -241,6 +244,7 @@ export const IssueLoanerWizardScreen: React.FC<
     const request = ++customerLookupRequest.current;
     const rego = normalizeRegistration(customerVehicleRego);
     if (!/^[A-Z0-9]{1,9}$/.test(rego) || rego === 'TBA') return;
+    if (customerLookupRequestKey !== rego + ':' + customerVehicleState) return;
     setCustomerLookupStatus('loading');
     setCustomerLookupMessage('Looking up customer vehicle…');
     const timer = setTimeout(async () => {
@@ -266,12 +270,12 @@ export const IssueLoanerWizardScreen: React.FC<
           ? 'No customer vehicle found. Check the rego and state, or enter the model manually.'
           : 'Unable to look up the customer vehicle. Retry, or enter the model manually.');
       }
-    }, 600);
+    }, 0);
     return () => {
       clearTimeout(timer);
       customerLookupRequest.current += 1;
     };
-  }, [customerVehicleRego, customerVehicleState, customerLookupAttempt]);
+  }, [customerVehicleRego, customerVehicleState, customerLookupAttempt, customerLookupRequestKey]);
 
   const [birthYear, setBirthYear] = useState('');
   const [licenceSighted, setLicenceSighted] = useState(false);
@@ -301,6 +305,9 @@ export const IssueLoanerWizardScreen: React.FC<
   const [vin, setVin] = useState('');
   const [registrationState, setRegistrationState] = useState<RegistrationState>('VIC');
   const [lookupAttempt, setLookupAttempt] = useState(0);
+  const [regoLookupRequestKey, setRegoLookupRequestKey] = useState('');
+  const regoLookupKey = normalizeRegistration(registration) + ':' + registrationState;
+  const canLookUpRego = /^[A-Z0-9]{1,9}$/.test(normalizeRegistration(registration)) && normalizeRegistration(registration) !== 'TBA';
   const [regoLookupStatus, setRegoLookupStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [regoLookupMessage, setRegoLookupMessage] = useState('');
   const regoLookupRequest = useRef(0);
@@ -321,6 +328,7 @@ export const IssueLoanerWizardScreen: React.FC<
     const request = ++regoLookupRequest.current;
     const rego = normalizeRegistration(registration);
     if (!/^[A-Z0-9]{1,9}$/.test(rego) || rego === 'TBA') return;
+    if (regoLookupRequestKey !== rego + ':' + registrationState) return;
     setRegoLookupStatus('loading');
     setRegoLookupMessage('Looking up vehicle details…');
     const timer = setTimeout(async () => {
@@ -348,12 +356,12 @@ export const IssueLoanerWizardScreen: React.FC<
           ? 'No vehicle found. Check the rego and state, or enter the details manually.'
           : 'Unable to look up this registration. Retry, or enter the vehicle details manually.');
       }
-    }, 600);
+    }, 0);
     return () => {
       clearTimeout(timer);
       regoLookupRequest.current += 1;
     };
-  }, [registration, registrationState, lookupAttempt]);
+  }, [registration, registrationState, lookupAttempt, regoLookupRequestKey]);
   const [showExpectedDatePicker, setShowExpectedDatePicker] = useState(false);
   const [showExpectedTimePicker, setShowExpectedTimePicker] = useState(false);
   const [expectedReturnDate, setExpectedReturnDate] = useState(reservedReturn.slice(0, 10));
@@ -1000,6 +1008,24 @@ export const IssueLoanerWizardScreen: React.FC<
                 </View>
               </View>
 
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Look up customer vehicle rego"
+                accessibilityState={{ disabled: !canLookUpCustomerRego || customerLookupStatus === 'loading' }}
+                disabled={!canLookUpCustomerRego || customerLookupStatus === 'loading'}
+                style={[styles.lookupButton, (!canLookUpCustomerRego || customerLookupStatus === 'loading') && { opacity: 0.5 }]}
+                onPress={() => {
+                  customerModelEdited.current = false;
+                  setCustomerLookupRequestKey(customerLookupKey);
+                  setCustomerLookupAttempt(attempt => attempt + 1);
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.lookupButtonText}>
+                  {customerLookupStatus === 'loading' ? 'Looking up…' : 'Look up rego'}
+                </Text>
+              </TouchableOpacity>
+
               {!!customerLookupMessage && (
                 <View style={styles.lookupFeedback}>
                   {customerLookupStatus === 'loading' && <ActivityIndicator size="small" color="#D71920" />}
@@ -1312,6 +1338,24 @@ export const IssueLoanerWizardScreen: React.FC<
                   </select>
                 </View>
               </View>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Look up loan vehicle rego"
+                accessibilityState={{ disabled: !canLookUpRego || regoLookupStatus === 'loading' }}
+                disabled={!canLookUpRego || regoLookupStatus === 'loading'}
+                style={[styles.lookupButton, (!canLookUpRego || regoLookupStatus === 'loading') && { opacity: 0.5 }]}
+                onPress={() => {
+                  editedVehicleFields.current.clear();
+                  setRegoLookupRequestKey(regoLookupKey);
+                  setLookupAttempt(attempt => attempt + 1);
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.lookupButtonText}>
+                  {regoLookupStatus === 'loading' ? 'Looking up…' : 'Look up rego'}
+                </Text>
+              </TouchableOpacity>
 
               {!!regoLookupMessage && (
                 <View style={styles.lookupFeedback}>
@@ -2370,6 +2414,18 @@ const styles = StyleSheet.create({
   },
   formRow: {
     flexDirection: 'row',
+  },
+  lookupButton: {
+    backgroundColor: '#D71920',
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  lookupButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
   lookupFeedback: {
     flexDirection: 'row',

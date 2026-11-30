@@ -182,13 +182,15 @@ export function QuickVehicleInspectionScreen({
   const [lookupIdentifier, setLookupIdentifier] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [lookupRevision, setLookupRevision] = useState(0);
+  const [lookupRequest, setLookupRequest] = useState("");
   const lookupKey =
     mode +
     ":" +
     identifier.trim() +
     (mode === "Rego" ? ":" + registrationState : "");
-  const lookingUpVehicle =
-    mode !== "RO Number" && validIdentifier && lookupIdentifier !== lookupKey;
+  const lookupRequested =
+    mode !== "RO Number" && validIdentifier && lookupRequest === lookupKey;
+  const lookingUpVehicle = lookupRequested && lookupIdentifier !== lookupKey;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [zoneIndex, setZoneIndex] = useState(0);
   const zone = VEHICLE_PHOTO_CATEGORIES[zoneIndex];
@@ -249,7 +251,8 @@ export function QuickVehicleInspectionScreen({
       !canCapture ||
       !siteId ||
       !validIdentifier ||
-      mode === "RO Number"
+      mode === "RO Number" ||
+      lookupRequest !== lookupKey
     )
       return;
     setVehicle(undefined);
@@ -311,7 +314,7 @@ export function QuickVehicleInspectionScreen({
               setLookupIdentifier(lookupKey);
           });
       },
-      mode === "Rego" ? 600 : 0,
+      0,
     );
     return () => {
       clearTimeout(timer);
@@ -325,6 +328,7 @@ export function QuickVehicleInspectionScreen({
     canCapture,
     view,
     lookupRevision,
+    lookupRequest,
   ]);
 
   const start = () => {
@@ -929,6 +933,33 @@ export function QuickVehicleInspectionScreen({
             ? " · " + vehicle.powertrain
             : ""}
         </Text>
+        {!lookingUpVehicle && !!vehicle && (
+          <View style={styles.lookupGrid}>
+            {(
+              [
+                ["VIN", vehicle.vin],
+                ["Rego", vehicle.rego || (mode === "Rego" ? identifier.trim() : "")],
+                ["State", vehicle.state || (mode === "Rego" ? registrationState : "")],
+                ["Make", vehicle.make],
+                ["Model", vehicle.model],
+                ["Year", vehicle.year?.toString()],
+                ["Colour", vehicle.colour],
+                ["Body type", vehicle.bodyType],
+                ["Powertrain", vehicle.powertrain],
+                ["Source", vehicle.provider],
+              ] as const
+            )
+              .filter(([, value]) => !!value)
+              .map(([label, value]) => (
+                <View key={label} style={styles.lookupRow}>
+                  <Text style={styles.caption}>{label}</Text>
+                  <Text style={styles.lookupValue} selectable>
+                    {String(value)}
+                  </Text>
+                </View>
+              ))}
+          </View>
+        )}
         {vehicle?.requiresManualConfirm && (
           <Text style={styles.secondary}>
             {mode === "VIN" && vehicle.provider !== "InfoAgent NEVDIS"
@@ -975,6 +1006,7 @@ export function QuickVehicleInspectionScreen({
                         if (selected) return;
                         decodeRequest.current += 1;
                         setMode(option);
+                        setLookupRequest("");
                         setIdentifier("");
                         setRegistrationState("");
                         setLookupIdentifier("");
@@ -1054,11 +1086,21 @@ export function QuickVehicleInspectionScreen({
                   style={[inputStyle, styles.vin]}
                 />
               </View>
-              {canCapture &&
-                !!siteId &&
-                validIdentifier &&
-                mode !== "RO Number" &&
-                vehicleDetails}
+              {mode !== "RO Number" && (
+                <Button
+                  title={lookingUpVehicle ? "Looking Up…" : "Look Up " + mode}
+                  variant="outline"
+                  disabled={!siteId || !validIdentifier || lookingUpVehicle}
+                  leftIcon={<Search size={17} color={colors.primary} />}
+                  onPress={() => {
+                    setLookupIdentifier("");
+                    setLookupError("");
+                    setLookupRequest(lookupKey);
+                    setLookupRevision((current) => current + 1);
+                  }}
+                />
+              )}
+              {!!siteId && lookupRequested && vehicleDetails}
               {!!lookupError && (
                 <>
                   <Text accessibilityRole="alert" style={styles.error}>
@@ -1845,11 +1887,30 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 12,
     padding: 14,
-    alignItems: "center",
+    alignItems: "flex-start",
     backgroundColor: colors.backgroundSecondary,
     borderRadius: 12,
   },
   summaryBody: { flex: 1, minWidth: 0, gap: 4 },
+  lookupGrid: {
+    marginTop: 6,
+    gap: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 8,
+  },
+  lookupRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  lookupValue: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.textPrimary,
+    textAlign: "right",
+    flexShrink: 1,
+  },
   vehicleIcon: {
     width: 42,
     height: 42,

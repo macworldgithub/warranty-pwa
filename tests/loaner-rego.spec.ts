@@ -34,13 +34,13 @@ async function openLoan(page: Page, liveLookup?: (input: { rego: string; state: 
   return state;
 }
 
-test('normalizes the plate, debounces lookup and fills loan vehicle details', async ({ page }) => {
+test('normalizes the plate, waits for the lookup button and fills loan vehicle details', async ({ page }) => {
   const state = await openLoan(page);
-  await page.clock.install();
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('c');
-  await page.clock.runFor(300);
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('ccu-533');
-  await page.clock.runFor(600);
+  await page.waitForTimeout(800);
+  expect(state.lookups).toHaveLength(0);
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await expect(page.getByLabel('Loan vehicle make', { exact: true })).toHaveValue('BYD');
   await expect(page.getByLabel('Loan vehicle model', { exact: true })).toHaveValue('Dolphin Premium');
   await expect(page.getByLabel('Loan vehicle year', { exact: true })).toHaveValue('2024');
@@ -59,10 +59,12 @@ test('normalizes the plate, debounces lookup and fills loan vehicle details', as
 test('clears stale details on state changes and supports manual entry and retry after failure', async ({ page }) => {
   const state = await openLoan(page);
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('CCU533');
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await expect(page.getByLabel('Loan vehicle make', { exact: true })).toHaveValue('BYD');
   state.failStatus = 404;
   await page.getByLabel('Loan vehicle registration state', { exact: true }).selectOption('NSW');
   await expect(page.getByLabel('Loan vehicle VIN', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('No vehicle found');
   await page.getByLabel('Loan vehicle make', { exact: true }).fill('Manual make');
   state.failStatus = 0;
@@ -82,10 +84,12 @@ test('ignores delayed results from a previous plate and preserves manual edits d
     if (rego === 'CCU533') await gate;
     await route.fulfill({ json: { ...vehicle, rego, state, make: rego === 'CCU533' ? 'STALE' : 'Toyota' } });
   });
-  const started = page.waitForRequest('**/vehicle/decode-rego');
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('CCU533');
+  const started = page.waitForRequest('**/vehicle/decode-rego');
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await started;
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('NEW123');
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await page.getByLabel('Loan vehicle model', { exact: true }).fill('Verified model');
   await expect(page.getByLabel('Loan vehicle make', { exact: true })).toHaveValue('Toyota');
   const completed = page.waitForResponse(response => response.url().endsWith('/vehicle/decode-rego') && response.request().postDataJSON().rego === 'CCU533');
@@ -98,16 +102,16 @@ test('ignores delayed results from a previous plate and preserves manual edits d
 test('rejects mismatched results, handles provider outages and skips invalid plates', async ({ page }) => {
   const state = await openLoan(page);
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('OTHER123');
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Unable to look up');
   await expect(page.getByLabel('Loan vehicle VIN', { exact: true })).toHaveValue('');
   state.failStatus = 503;
   await page.getByRole('button', { name: 'Retry loan vehicle lookup' }).click();
   await expect.poll(() => state.lookups.length).toBe(2);
   await expect(page.getByRole('alert')).toContainText('Unable to look up');
-  await page.clock.install();
   for (const rego of ['ABC$123', 'ABCDEFGHIJ', '', 'TBA']) {
     await page.getByLabel('Loan vehicle registration', { exact: true }).fill(rego);
-    await page.clock.runFor(1000);
+    await expect(page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true })).toBeDisabled();
   }
   expect(state.lookups).toHaveLength(2);
 });
@@ -116,6 +120,7 @@ test('incomplete reports leave missing details editable without inventing a VIN 
   await openLoan(page);
   await page.route('**/vehicle/decode-rego', route => route.fulfill({ json: { ...vehicle, year: null, vin: 'MASKED', requiresManualConfirm: true } }));
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('CCU533');
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await expect(page.getByText('Vehicle details found. Check and complete any missing details below.', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Loan vehicle make', { exact: true })).toHaveValue('BYD');
   await expect(page.getByLabel('Loan vehicle year', { exact: true })).toHaveValue('');
@@ -127,11 +132,11 @@ test('incomplete reports leave missing details editable without inventing a VIN 
 test('customer rego lookup fills model and vehicle state without changing loan or licence fields', async ({ page }) => {
   const state = await openLoan(page);
   await page.getByLabel('Driver licence state', { exact: true }).fill('NSW');
-  await page.clock.install();
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('c');
-  await page.clock.runFor(300);
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('ccu-533');
-  await page.clock.runFor(600);
+  await page.waitForTimeout(800);
+  expect(state.lookups).toHaveLength(0);
+  await page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true }).click();
   await expect(page.getByLabel('Customer vehicle model', { exact: true })).toHaveValue('2024 BYD Dolphin Premium');
   await expect(page.getByLabel('Customer vehicle registration state', { exact: true })).toHaveValue('VIC');
   await expect(page.getByLabel('Driver licence state', { exact: true })).toHaveValue('NSW');
@@ -150,10 +155,12 @@ test('customer rego lookup fills model and vehicle state without changing loan o
 test('customer state changes requery the API and failures allow retry and manual entry', async ({ page }) => {
   const state = await openLoan(page);
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('CCU533');
+  await page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true }).click();
   await expect(page.getByLabel('Customer vehicle model', { exact: true })).toHaveValue('2024 BYD Dolphin Premium');
   state.failStatus = 404;
   await page.getByLabel('Customer vehicle registration state', { exact: true }).selectOption('NSW');
   await expect(page.getByLabel('Customer vehicle model', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('No customer vehicle found');
   await page.getByLabel('Customer vehicle model', { exact: true }).fill('Manually verified model');
   state.failStatus = 0;
@@ -173,12 +180,14 @@ test('customer lookup ignores a delayed previous plate and preserves model edits
     if (rego === 'CCU533') await gate;
     await route.fulfill({ json: { ...vehicle, rego, state, make: rego === 'CCU533' ? 'STALE' : 'Toyota', model: 'Camry' } });
   });
-  const started = page.waitForRequest('**/vehicle/decode-rego');
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('CCU533');
+  const started = page.waitForRequest('**/vehicle/decode-rego');
+  await page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true }).click();
   await started;
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('NEW123');
-  await page.getByLabel('Customer vehicle model', { exact: true }).fill('Verified model');
+  await page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true }).click();
   await expect(page.getByText('Customer vehicle found (VIC). Please verify the model below.', { exact: true })).toBeVisible();
+  await page.getByLabel('Customer vehicle model', { exact: true }).fill('Verified model');
   const completed = page.waitForResponse(response => response.url().endsWith('/vehicle/decode-rego') && response.request().postDataJSON().rego === 'CCU533');
   release();
   await completed;
@@ -189,6 +198,7 @@ test('customer lookup rejects mismatched results, handles outages and skips inva
   const state = await openLoan(page);
   state.vehicle.state = 'NSW';
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('CCU533');
+  await page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Unable to look up the customer vehicle');
   await expect(page.getByLabel('Customer vehicle model', { exact: true })).toHaveValue('');
   await expect(page.getByLabel('Customer vehicle registration state', { exact: true })).toHaveValue('VIC');
@@ -196,10 +206,9 @@ test('customer lookup rejects mismatched results, handles outages and skips inva
   await page.getByRole('button', { name: 'Retry customer vehicle lookup' }).click();
   await expect.poll(() => state.lookups.length).toBe(2);
   await expect(page.getByRole('alert')).toContainText('Unable to look up the customer vehicle');
-  await page.clock.install();
   for (const rego of ['ABC$123', 'ABCDEFGHIJ', '', 'TBA']) {
     await page.getByLabel('Customer vehicle registration', { exact: true }).fill(rego);
-    await page.clock.runFor(1000);
+    await expect(page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true })).toBeDisabled();
   }
   expect(state.lookups).toHaveLength(2);
 });
@@ -213,7 +222,9 @@ test('customer and loan lookups stay independent and incomplete customer data ha
       : { ...vehicle, rego, state } });
   });
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('CUSTOM1');
+  await page.getByRole('button', { name: 'Look up customer vehicle rego', exact: true }).click();
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill('CCU533');
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await expect(page.getByLabel('Customer vehicle model', { exact: true })).toHaveValue('Toyota Camry');
   await expect(page.getByLabel('Loan vehicle model', { exact: true })).toHaveValue('Dolphin Premium');
   await page.getByLabel('Customer vehicle registration', { exact: true }).fill('');
@@ -247,6 +258,7 @@ test('live InfoAgent lookup fills the loan vehicle form', async ({ page }) => {
     }
   });
   await page.getByLabel('Loan vehicle registration', { exact: true }).fill(rego!);
+  await page.getByRole('button', { name: 'Look up loan vehicle rego', exact: true }).click();
   await expect.poll(() => lookupError || liveVehicle?.provider, { timeout: 35000 }).toBe('InfoAgent NEVDIS');
   expect(liveVehicle.make).toBeTruthy();
   await expect(page.getByLabel('Loan vehicle make', { exact: true })).toHaveValue(liveVehicle.make);
