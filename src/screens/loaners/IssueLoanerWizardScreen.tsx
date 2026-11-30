@@ -23,7 +23,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cameraService } from '../../services/cameraService';
 import { loanAgreementsApi } from '../../api';
 import { sitesApi } from '../../api/sites.api';
-import { LoanAgreement, Site } from '../../types';
+import { vehicleApi } from '../../api/vehicle.api';
+import { LoanAgreement, RegistrationState, Site } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useGeofence } from '../../context/GeofenceContext';
 import { formatDateForInput, formatDateTimeForInput } from '../../utils/date';
@@ -47,6 +48,9 @@ type RooftopOption = {
   siteId: string;
   siteName: string;
 };
+
+const REGISTRATION_STATES: RegistrationState[] = ['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA'];
+const normalizeRegistration = (value: string) => value.replace(/[ -]/g, '').toUpperCase();
 
 const toRooftopOption = (site: Site): RooftopOption => ({
   name: (site.name || site.id).replace(/^Booran\s+/i, '').split(/\s+/)[0] || site.name || site.id,
@@ -244,6 +248,61 @@ export const IssueLoanerWizardScreen: React.FC<
   const [model, setModel] = useState('');
   const [vehicleYear, setVehicleYear] = useState('');
   const [vin, setVin] = useState('');
+  const [registrationState, setRegistrationState] = useState<RegistrationState>('VIC');
+  const [lookupAttempt, setLookupAttempt] = useState(0);
+  const [regoLookupStatus, setRegoLookupStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [regoLookupMessage, setRegoLookupMessage] = useState('');
+  const regoLookupRequest = useRef(0);
+  const editedVehicleFields = useRef(new Set<string>());
+
+  const resetVehicleLookup = () => {
+    regoLookupRequest.current += 1;
+    editedVehicleFields.current.clear();
+    setRegoLookupStatus('idle');
+    setRegoLookupMessage('');
+    setMake('');
+    setModel('');
+    setVehicleYear('');
+    setVin('');
+  };
+
+  useEffect(() => {
+    const request = ++regoLookupRequest.current;
+    const rego = normalizeRegistration(registration);
+    if (!/^[A-Z0-9]{1,9}$/.test(rego) || rego === 'TBA') return;
+    setRegoLookupStatus('loading');
+    setRegoLookupMessage('Looking up vehicle details…');
+    const timer = setTimeout(async () => {
+      try {
+        const result = await vehicleApi.decodeRego(rego, registrationState);
+        if (request !== regoLookupRequest.current) return;
+        if (normalizeRegistration(result.rego || '') !== rego || result.state !== registrationState) {
+          throw new Error('Registration mismatch');
+        }
+        const decodedVin = result.vin?.trim().toUpperCase() || '';
+        const validVin = /^[A-HJ-NPR-Z0-9]{17}$/.test(decodedVin) ? decodedVin : '';
+        const decodedMake = result.make === 'Unknown' ? '' : result.make || '';
+        if (!editedVehicleFields.current.has('make')) setMake(decodedMake);
+        if (!editedVehicleFields.current.has('model')) setModel(result.model || '');
+        if (!editedVehicleFields.current.has('year')) setVehicleYear(result.year ? String(result.year) : '');
+        if (!editedVehicleFields.current.has('vin')) setVin(validVin);
+        setRegoLookupStatus('success');
+        setRegoLookupMessage(result.requiresManualConfirm || !decodedMake || !result.model || !result.year || !validVin
+          ? 'Vehicle details found. Check and complete any missing details below.'
+          : 'Vehicle details found. Please verify before issuing.');
+      } catch (error: any) {
+        if (request !== regoLookupRequest.current) return;
+        setRegoLookupStatus('error');
+        setRegoLookupMessage(error?.statusCode === 404
+          ? 'No vehicle found. Check the rego and state, or enter the details manually.'
+          : 'Unable to look up this registration. Retry, or enter the vehicle details manually.');
+      }
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      regoLookupRequest.current += 1;
+    };
+  }, [registration, registrationState, lookupAttempt]);
   const [showExpectedDatePicker, setShowExpectedDatePicker] = useState(false);
   const [showExpectedTimePicker, setShowExpectedTimePicker] = useState(false);
   const [expectedReturnDate, setExpectedReturnDate] = useState(reservedReturn.slice(0, 10));
@@ -320,6 +379,9 @@ export const IssueLoanerWizardScreen: React.FC<
   };
 
   const handleSelectPrepop = (veh: (typeof PREPOPULATED_VEHICLES)[0]) => {
+    resetVehicleLookup();
+    setRegistrationState('VIC');
+    setLookupAttempt(attempt => attempt + 1);
     setRegistration(veh.rego);
     setMake(veh.make);
     setModel(veh.model);
@@ -1141,19 +1203,52 @@ export const IssueLoanerWizardScreen: React.FC<
                     placeholderTextColor="#94A3B8"
                     autoCapitalize="characters"
                     value={registration}
-                    onChangeText={setRegistration}
+                    onChangeText={value => {
+                      const rego = normalizeRegistration(value);
+                      if (rego === registration) return;
+                      resetVehicleLookup();
+                      setRegistration(rego);
+                    }}
                   />
                 </View>
                 <View style={[styles.inputGroup, { flex: 1 }]}>
+                  <Text style={styles.inputLabel}>Registration State</Text>
+                  <select
+                    aria-label="Loan vehicle registration state"
+                    value={registrationState}
+                    style={{ width: '100%', minWidth: 0, minHeight: 42, padding: '10px 12px', border: '1px solid #CBD5E1', borderRadius: 10, background: '#F8FAFC', color: '#0F172A', fontSize: 14, fontFamily: 'inherit' }}
+                    onChange={event => {
+                      resetVehicleLookup();
+                      setRegistrationState(event.target.value as RegistrationState);
+                    }}
+                  >
+                    {REGISTRATION_STATES.map(state => <option key={state} value={state}>{state}</option>)}
+                  </select>
+                </View>
+              </View>
+
+              {!!regoLookupMessage && (
+                <View style={styles.lookupFeedback}>
+                  {regoLookupStatus === 'loading' && <ActivityIndicator size="small" color="#D71920" />}
+                  <Text accessibilityRole={regoLookupStatus === 'error' ? 'alert' : undefined} accessibilityLiveRegion="polite" style={styles.lookupMessage}>{regoLookupMessage}</Text>
+                  {regoLookupStatus === 'error' && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry loan vehicle lookup" onPress={() => setLookupAttempt(attempt => attempt + 1)}>
+                      <Text style={styles.lookupRetry}>Retry lookup</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+
+              <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>Make *</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="BYD"
+                    accessibilityLabel="Loan vehicle make"
+                    placeholder="Enter make"
                     placeholderTextColor="#94A3B8"
                     value={make}
-                    onChangeText={setMake}
+                    onChangeText={value => { editedVehicleFields.current.add('make'); setMake(value); }}
                   />
-                </View>
               </View>
 
               <View style={styles.formRow}>
@@ -1166,21 +1261,23 @@ export const IssueLoanerWizardScreen: React.FC<
                   <Text style={styles.inputLabel}>Model</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="DOLPHIN Premium"
+                    accessibilityLabel="Loan vehicle model"
+                    placeholder="Enter model"
                     placeholderTextColor="#94A3B8"
                     value={model}
-                    onChangeText={setModel}
+                    onChangeText={value => { editedVehicleFields.current.add('model'); setModel(value); }}
                   />
                 </View>
                 <View style={[styles.inputGroup, { flex: 0.8 }]}>
                   <Text style={styles.inputLabel}>Year</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="2024"
+                    accessibilityLabel="Loan vehicle year"
+                    placeholder="Enter year"
                     placeholderTextColor="#94A3B8"
                     keyboardType="numeric"
                     value={vehicleYear}
-                    onChangeText={setVehicleYear}
+                    onChangeText={value => { editedVehicleFields.current.add('year'); setVehicleYear(value); }}
                   />
                 </View>
               </View>
@@ -1190,10 +1287,11 @@ export const IssueLoanerWizardScreen: React.FC<
                 <TextInput
                   style={styles.input}
                   placeholder="Enter vehicle identification number"
+                  accessibilityLabel="Loan vehicle VIN"
                   placeholderTextColor="#94A3B8"
                   autoCapitalize="characters"
                   value={vin}
-                  onChangeText={setVin}
+                  onChangeText={value => { editedVehicleFields.current.add('vin'); setVin(value); }}
                 />
               </View>
 
@@ -2186,6 +2284,24 @@ const styles = StyleSheet.create({
   },
   formRow: {
     flexDirection: 'row',
+  },
+  lookupFeedback: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  lookupMessage: {
+    flex: 1,
+    fontSize: 12,
+    color: '#475569',
+  },
+  lookupRetry: {
+    color: '#D71920',
+    fontSize: 12,
+    fontWeight: '700',
+    paddingVertical: 8,
   },
   inputGroup: {
     marginBottom: 12,

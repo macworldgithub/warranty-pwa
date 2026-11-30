@@ -312,9 +312,9 @@ test("technician issues, signs and returns a courtesy vehicle agreement", async 
     .getByText("Physical Licence Sighted by Staff *", { exact: true })
     .click();
   await page.getByPlaceholder("CRN-882", { exact: true }).fill("E2E-123");
-  await page.getByPlaceholder("BYD", { exact: true }).fill("BYD");
+  await page.getByLabel("Loan vehicle make", { exact: true }).fill("BYD");
   await page
-    .getByPlaceholder("DOLPHIN Premium", { exact: true })
+    .getByLabel("Loan vehicle model", { exact: true })
     .fill("DOLPHIN");
   await page.getByText("Select date", { exact: true }).click();
   await page.getByRole("dialog").getByText("Done", { exact: true }).click();
