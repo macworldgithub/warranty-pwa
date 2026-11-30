@@ -4,20 +4,20 @@ import { qualityGates } from '../src/services/qualityGates';
 import { missingVehiclePhotos as serverMissingPhotos } from '../../warranty-evidence-backend/src/modules/warranty-cases/vehicle-photos';
 
 const required = VEHICLE_PHOTO_CATEGORIES.filter(photo => photo.isMandatory);
-const uploaded = required.map(photo => ({ ruleKey: photo.ruleKey, mediaType: 'image' as const, storageUrl: '/uploads/' + photo.ruleKey + '.jpg' }));
+const uploaded = [...required.map(photo => ({ ruleKey: photo.ruleKey, mediaType: 'image' as const, storageUrl: '/uploads/' + photo.ruleKey + '.jpg' })), { ruleKey: 'odometer_out_photo', mediaType: 'image' as const, storageUrl: '/uploads/odo-out.jpg' }];
 for (const [client, gates] of [['PWA', qualityGates]] as const) {
   describe(client + ' vehicle photo gates', () => {
-    it('requires exactly the seven requested categories', () => {
-      expect(gates.evaluateSubmissionReadiness([], [])).toMatchObject({ isReady: false, mandatoryCount: 7, completedCount: 0 });
-      expect(required.map(photo => photo.name)).toEqual(['FRONT', 'REAR', 'ODO/DASH', 'VIN PLATE', 'ENGINE BAY', 'LEFT SIDE', 'RIGHT SIDE']);
+    it('requires seven walkaround categories plus Odometer Out', () => {
+      expect(gates.evaluateSubmissionReadiness([], [])).toMatchObject({ isReady: false, mandatoryCount: 8, completedCount: 0 });
+      expect(required.map(photo => photo.name)).toEqual(['FRONT', 'REAR', 'ODOMETER IN', 'VIN PLATE', 'ENGINE BAY', 'LEFT SIDE', 'RIGHT SIDE']);
     });
     it.each(required)('blocks submission if $name is missing', photo => {
       const readiness = gates.evaluateSubmissionReadiness([], uploaded.filter(item => item.ruleKey !== photo.ruleKey));
       expect(readiness.isReady).toBe(false);
-      expect(readiness.missingRules.map(rule => rule.name)).toEqual([photo.name]);
+      expect(readiness.missingRules.map(rule => rule.ruleKey)).toEqual([photo.ruleKey]);
     });
-    it('allows all seven without MODIFICATIONS and does not count optional photos as required', () => {
-      expect(gates.evaluateSubmissionReadiness([], uploaded)).toMatchObject({ isReady: true, completedCount: 7, mandatoryCount: 7 });
+    it('allows the walkaround and Odometer Out without MODIFICATIONS and does not count optional photos as required', () => {
+      expect(gates.evaluateSubmissionReadiness([], uploaded)).toMatchObject({ isReady: true, completedCount: 8, mandatoryCount: 8 });
       expect(gates.evaluateSubmissionReadiness([], [{ ruleKey: 'modifications_photo', mediaType: 'image', fileUri: 'file:///optional.jpg' }]).isReady).toBe(false);
     });
     it('rejects empty records, unrelated photos, wrong media types and failed quality checks', () => {

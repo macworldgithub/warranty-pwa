@@ -34,6 +34,9 @@ export interface EvidenceItem {
   ruleName?: string;
   name?: string;
   mediaType: MediaType;
+  uploadedByRole?: string;
+  uploadedByUserId?: string;
+  mimeTypeVerified?: string;
   originalFileName?: string;
   oemFileName?: string;
   fileUri?: string;
@@ -103,6 +106,7 @@ export interface ChecklistSummary {
 export interface WarrantyCase {
   _id?: string;
   id: string;
+  idempotencyKey?: string;
   submission?: { caseId: string; apiUrl: string };
   siteId: string;
   siteName?: string;
@@ -112,6 +116,9 @@ export interface WarrantyCase {
   brandPackVersion?: number;
   roNumber: string;
   claimNumber?: string;
+  submissionType?: 'CLAIM' | 'PWA';
+  concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  causalPartNumber?: string;
   vin: string;
   odometer: number | null;
   make: string;
@@ -149,6 +156,9 @@ export interface CreateWarrantyCaseDto {
   brandPackVersion?: number;
   roNumber: string;
   claimNumber?: string;
+  submissionType?: 'CLAIM' | 'PWA';
+  concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  causalPartNumber?: string;
   vin: string;
   odometer: number;
   make: string;

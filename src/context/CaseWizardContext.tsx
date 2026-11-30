@@ -2,7 +2,7 @@ import { allowsMultipleEvidencePhotos, getEvidenceFileUri, getEvidenceFormat } f
 import { evidenceRuleKeysMatch } from '../services/vehiclePhotos';
 import { apiClient } from '../api/client';
 import { appendMedia, isLocalMedia, persist, serializeMedia } from '../../web/storage';
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   WarrantyCase,
   BrandPack,
@@ -48,6 +48,10 @@ interface CaseWizardState {
   powertrain: PowertrainType;
   isVinDecoded: boolean;
   isVinDecoding: boolean;
+
+  submissionType: 'CLAIM' | 'PWA';
+  concernType: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  causalPartNumber: string;
 
   // Step 2 - Fault & Concern
   concernTitle: string;
@@ -96,6 +100,10 @@ interface CaseWizardContextType extends CaseWizardState {
   setVehicleInfo: (info: { make?: string; model?: string; year?: number | null; powertrain?: PowertrainType }) => void;
   decodeVinNow: (vinToDecode?: string) => Promise<void>;
 
+  setSubmissionType: (value: 'CLAIM' | 'PWA') => void;
+  setConcernType: (value: 'VISUAL' | 'OPERATIONAL' | 'BOTH') => void;
+  setCausalPartNumber: (value: string) => void;
+
   // Step 2 Fault Setters
   setConcernTitle: (title: string) => void;
   setFaultCategory: (category: string) => void;
@@ -143,6 +151,9 @@ const defaultState: CaseWizardState = {
   powertrain: 'EV',
   isVinDecoded: false,
   isVinDecoding: false,
+  submissionType: 'CLAIM',
+  concernType: 'VISUAL',
+  causalPartNumber: '',
   concernTitle: '',
   faultCategory: 'Battery and high-voltage (HV) components',
   partReplaced: false,
@@ -170,8 +181,11 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const { user } = useAuth();
   const [state, setState] = useState<CaseWizardState>(defaultState);
 
+  const ruleRequest = useRef(0);
+
   // Dynamic rules evaluation
   const evaluateRules = useCallback(async () => {
+    const requestId = ++ruleRequest.current;
     if (!state.brandId) return;
 
     setState(prev => ({ ...prev, isLoadingRules: true }));
@@ -183,8 +197,10 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         noiseFault: state.noiseFault,
         diagnosticsAvailable: state.diagnosticsAvailable,
         repairStage: state.repairStage,
+        submissionType: state.submissionType, concernType: state.concernType, powertrain: state.powertrain,
       });
 
+      if (requestId !== ruleRequest.current) return;
       if (res && res.resolvedRules) {
         setState(prev => ({
           ...prev,
@@ -193,9 +209,11 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }));
       }
     } catch (err) {
+      if (requestId !== ruleRequest.current) return;
       // Fallback: fetch active brand pack directly
       try {
         const bp = await brandPacksApi.getActiveByBrandId(state.brandId);
+        if (requestId !== ruleRequest.current) return;
         setState(prev => ({
           ...prev,
           activeBrandPack: bp,
@@ -203,6 +221,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           isLoadingRules: false,
         }));
       } catch (e) {
+        if (requestId !== ruleRequest.current) return;
         setState(prev => ({ ...prev, isLoadingRules: false }));
       }
     }
@@ -212,7 +231,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     state.partReplaced,
     state.noiseFault,
     state.diagnosticsAvailable,
-    state.repairStage,
+    state.repairStage, state.submissionType, state.concernType, state.powertrain,
   ]);
 
   // Recalculate submission readiness whenever evidence or resolved rules change
@@ -221,6 +240,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       state.resolvedRules,
       state.evidenceItems,
       state.brandId,
+      { submissionType: state.submissionType, concernType: state.concernType, causalPartNumber: state.causalPartNumber, powertrain: state.powertrain },
     );
 
     setState(prev => ({
@@ -230,7 +250,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       completedMandatoryCount: readiness.completedCount,
       missingRules: readiness.missingRules,
     }));
-  }, [state.resolvedRules, state.evidenceItems, state.brandId]);
+  }, [state.resolvedRules, state.evidenceItems, state.brandId, state.submissionType, state.concernType, state.causalPartNumber, state.powertrain]);
 
   // Step 0 Setters
   const setSite = useCallback((site: Site) => {
@@ -243,7 +263,6 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const setBrand = async (brand: Brand) => {
     const brandId = brand.id || (brand as any).brandId || 'brand_byd';
-    const brandName = brand.name || (brand as any).brandName || 'BYD';
 
     setState(prev => ({
       ...prev,
@@ -260,26 +279,9 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     try {
       const bp = await brandPacksApi.getActiveByBrandId(brandId);
-      const evalRes = await brandPacksApi.evaluateRules({
-        brandId,
-        faultCategory: state.faultCategory || 'General / other',
-        partReplaced: state.partReplaced,
-        noiseFault: state.noiseFault,
-        diagnosticsAvailable: state.diagnosticsAvailable,
-        repairStage: state.repairStage,
-      });
-
-      setState(prev => ({
-        ...prev,
-        activeBrandPack: bp,
-        resolvedRules: evalRes.resolvedRules || [],
-        isLoadingRules: false,
-      }));
+      setState(prev => prev.brandId === brandId ? { ...prev, activeBrandPack: bp } : prev);
     } catch {
-      setState(prev => ({
-        ...prev,
-        isLoadingRules: false,
-      }));
+      // Rule loading is handled by the current-context effect below.
     }
   };
 
@@ -359,6 +361,10 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  const setSubmissionType = (submissionType: 'CLAIM' | 'PWA') => setState(prev => ({ ...prev, submissionType }));
+  const setConcernType = (concernType: 'VISUAL' | 'OPERATIONAL' | 'BOTH') => setState(prev => ({ ...prev, concernType, noiseFault: concernType !== 'VISUAL' }));
+  const setCausalPartNumber = (causalPartNumber: string) => setState(prev => ({ ...prev, causalPartNumber }));
+
   // Step 2 Fault Setters
   const setConcernTitle = (title: string) => {
     setState(prev => ({ ...prev, concernTitle: title }));
@@ -381,7 +387,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const setNoiseFault = (noise: boolean) => {
-    setState(prev => ({ ...prev, noiseFault: noise }));
+    setState(prev => ({ ...prev, noiseFault: noise, concernType: noise ? 'OPERATIONAL' : 'VISUAL' }));
   };
 
   const setDiagnosticsAvailable = (diag: boolean) => {
@@ -426,6 +432,8 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         aiAnalysis: item.aiAnalysis,
         serverUrl: item.serverUrl,
         fileSize: item.fileSize,
+        uploadedByRole: item.uploadedByRole || user?.role,
+        uploadedByUserId: item.uploadedByUserId || user?.id,
         mimeType: item.mimeType || getEvidenceFormat(item.mediaType || rule.mediaType).mime,
         capturedAt: item.capturedAt || new Date().toISOString(),
         serialNumber: item.serialNumber,
@@ -569,6 +577,9 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       powertrain: caseItem.powertrain,
       isVinDecoded: true,
       isVinDecoding: false,
+      submissionType: caseItem.submissionType || 'CLAIM',
+      concernType: caseItem.concernType || (caseItem.noiseFault ? 'OPERATIONAL' : 'VISUAL'),
+      causalPartNumber: caseItem.causalPartNumber || '',
       concernTitle: caseItem.concernTitle,
       faultCategory: caseItem.faultCategory,
       partReplaced: caseItem.partReplaced,
@@ -580,7 +591,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       activeBrandPack: null,
       resolvedRules: [],
       isLoadingRules: false,
-      evidenceItems: caseItem.evidenceItems || [],
+      evidenceItems: (caseItem.evidenceItems || []).map(item => ({ ...item, isUploaded: item.isUploaded ?? Boolean(item.storageUrl && !isLocalMedia(item.storageUrl)) })),
       voiceNotes: caseItem.voiceNotes || [],
       isReadyForSubmission: false,
       mandatoryCount: 0,
@@ -616,6 +627,9 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       model: state.model,
       year: state.year || 2024,
       powertrain: state.powertrain,
+      submissionType: state.submissionType,
+      concernType: state.concernType,
+      causalPartNumber: state.causalPartNumber.trim(),
       concernTitle: state.concernTitle,
       faultCategory: state.faultCategory,
       partReplaced: state.partReplaced,
@@ -638,7 +652,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const saveDraft = () => saveSubmissionDraft(undefined, state.evidenceItems, true);
 
   const submitCase = async (): Promise<WarrantyCase> => {
-    const missingPhotos = qualityGates.evaluateSubmissionReadiness(state.resolvedRules, state.evidenceItems, state.brandId).missingRules;
+    const missingPhotos = qualityGates.evaluateSubmissionReadiness(state.resolvedRules, state.evidenceItems, state.brandId, state).missingRules;
     if (missingPhotos.length) throw new Error('Required evidence missing: ' + missingPhotos.map(photo => photo.name).join(', '));
     const missingDefectPhotos = state.resolvedRules.filter(rule => allowsMultipleEvidencePhotos(rule.ruleKey) && rule.isMandatory &&
       !state.evidenceItems.some(item => item.ruleKey === rule.ruleKey && getEvidenceFileUri(item)));
@@ -688,6 +702,9 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       model: state.model || 'ATTO 3 Extended',
       year: Number(state.year) || 2024,
       powertrain: state.powertrain || 'EV',
+      submissionType: state.submissionType,
+      concernType: state.concernType,
+      causalPartNumber: state.causalPartNumber.trim(),
       concernTitle: state.concernTitle || 'Warranty inspection and fault diagnosis',
       faultCategory: state.faultCategory || 'Oil leaks or seepage',
       partReplaced: Boolean(state.partReplaced),
@@ -708,10 +725,10 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       requireSession();
       const isExistingServerCase =
         state.caseId &&
-        !state.caseId.startsWith('CASE-') &&
         !state.caseId.startsWith('local_') &&
         !state.caseId.startsWith('draft_');
 
+      const resumingSubmission = Boolean(submission);
       if (!submission) {
         const serverCase = isExistingServerCase
           ? await casesApi.updateCase(state.caseId!, dto)
@@ -722,6 +739,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         await saveSubmissionDraft(submission, evidenceItems);
       }
       const serverCaseId = submission.caseId;
+      if (resumingSubmission) await casesApi.updateCase(serverCaseId, dto);
 
       // Upload each captured evidence file
       if (evidenceItems.length > 0) {
@@ -843,6 +861,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setOdometer,
         setVehicleInfo,
         decodeVinNow,
+        setSubmissionType, setConcernType, setCausalPartNumber,
         setConcernTitle,
         setFaultCategory,
         setPartReplaced,

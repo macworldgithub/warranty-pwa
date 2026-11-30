@@ -339,14 +339,14 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
             loading={isCapturingPhoto === 'odometer_photo'}
             leftIcon={<Icon name="camera" size={16} color={colors.textPrimary} />}
             onPress={() =>
-              handleDirectCameraCapture('odometer_photo', 'Odometer Dash Cluster')
+              handleDirectCameraCapture('odometer_photo', 'Odometer In')
             }
             style={{ flex: 1 }}
           />
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={() =>
-              handleDirectCameraCapture('odometer_photo', 'Odometer Dash Cluster', true)
+              handleDirectCameraCapture('odometer_photo', 'Odometer In', true)
             }
             style={styles.galleryIconBtn}
           >

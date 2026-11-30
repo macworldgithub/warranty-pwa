@@ -18,6 +18,7 @@ import { BarcodeScannerModal } from '../../components/evidence/BarcodeScannerMod
 import { useCaseWizard } from '../../context/CaseWizardContext';
 import { VoiceToTechButton } from '../../components/voice/VoiceToTechButton';
 import { barcodeScannerService } from '../../services/barcodeScanner.service';
+import { needsCausalPart } from '../../services/minimumEvidence';
 import { RepairStage } from '../../types';
 
 interface Step2Props {
@@ -43,6 +44,8 @@ const REPAIR_STAGES: RepairStage[] = [
 
 export const Step2_FaultConcern: React.FC<Step2Props> = ({ onNext, onPrev }) => {
   const {
+    brandId, submissionType, concernType, causalPartNumber,
+    setSubmissionType, setConcernType, setCausalPartNumber,
     concernTitle,
     faultCategory,
     partReplaced,
@@ -115,13 +118,33 @@ export const Step2_FaultConcern: React.FC<Step2Props> = ({ onNext, onPrev }) => 
     evaluateRules();
   };
 
-  const isValidConcern = concernTitle.trim().length >= 3;
+  const isValidConcern = concernTitle.trim().length >= 3 && (!needsCausalPart({ brandId }) || causalPartNumber.trim().length > 0);
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.introHeader}>
         <Text style={styles.sectionTitle}>Concern & Fault</Text>
       </View>
+
+      <Card title="Submission & Evidence Requirements">
+        <Text style={styles.questionTitle}>Submission Type</Text>
+        <View style={styles.stageChipsRow}>
+          {(['CLAIM', 'PWA'] as const).map(value => <TouchableOpacity key={value} onPress={() => setSubmissionType(value)} style={[styles.stageChip, submissionType === value && styles.stageChipSelected]} accessibilityRole="button" accessibilityState={{ selected: submissionType === value }}>
+            <Text style={[styles.stageChipText, submissionType === value && styles.stageChipTextSelected]}>{value === 'CLAIM' ? 'Warranty Claim' : 'PWA / Pre-approval'}</Text>
+          </TouchableOpacity>)}
+        </View>
+        <Text style={styles.questionTitle}>Concern Type</Text>
+        <View style={styles.stageChipsRow}>
+          {(['VISUAL', 'OPERATIONAL', 'BOTH'] as const).map(value => <TouchableOpacity key={value} onPress={() => setConcernType(value)} style={[styles.stageChip, concernType === value && styles.stageChipSelected]} accessibilityRole="button" accessibilityState={{ selected: concernType === value }}>
+            <Text style={[styles.stageChipText, concernType === value && styles.stageChipTextSelected]}>{value === 'BOTH' ? 'Visual & Operational' : value === 'VISUAL' ? 'Visual' : 'Operational / Noise'}</Text>
+          </TouchableOpacity>)}
+        </View>
+        {needsCausalPart({ brandId }) && <>
+          <Input label="Causal Part Number" required accessibilityLabel="Causal Part Number" placeholder="Enter the OEM causal part number" value={causalPartNumber} onChangeText={setCausalPartNumber} />
+          <Text style={styles.questionTitle}>Required even when the causal part is not being replaced. The technician must obtain the number.</Text>
+        </>}
+        {brandId === 'brand_chery' && <Text style={styles.questionTitle}>Odometer Out is required for the completed claim and optional for PWA.</Text>}
+      </Card>
 
       {/* Concern Description */}
       <Card title="Customer Concern">
@@ -265,35 +288,6 @@ export const Step2_FaultConcern: React.FC<Step2Props> = ({ onNext, onPrev }) => 
             onClose={() => setScannerModalState(prev => ({ ...prev, open: false }))}
             onScanSuccess={handlePartSerialScanned}
           />
-        </View>
-
-        {/* Noise Fault Question */}
-        <View style={styles.questionBlock}>
-          <View style={styles.questionRow}>
-            <View style={styles.questionTextContainer}>
-              <Text style={styles.questionTitle}>Noise or Operational Fault?</Text>
-            </View>
-            <View style={styles.toggleRow}>
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => handleToggleNoise(true)}
-                style={[styles.toggleBtn, noiseFault && styles.toggleBtnActive]}
-              >
-                <Text style={[styles.toggleText, noiseFault && styles.toggleTextActive]}>
-                  Yes
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => handleToggleNoise(false)}
-                style={[styles.toggleBtn, !noiseFault && styles.toggleBtnActive]}
-              >
-                <Text style={[styles.toggleText, !noiseFault && styles.toggleTextActive]}>
-                  No
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
         </View>
 
         {/* Diagnostics Question */}

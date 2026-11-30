@@ -34,6 +34,9 @@ export interface BrandPack {
 
 export interface EvaluateRulesDto {
   brandId: string;
+  submissionType?: 'CLAIM' | 'PWA';
+  concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  powertrain?: string;
   faultCategory: string;
   partReplaced: boolean;
   noiseFault: boolean;

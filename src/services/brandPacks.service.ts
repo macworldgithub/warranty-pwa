@@ -1,4 +1,5 @@
 import { BrandPack, BrandPackRule, EvaluateRulesDto, EvaluatedRulesResponse } from '../types';
+import { minimumEvidenceRules } from './minimumEvidence';
 import { CHERY_EVIDENCE_RULES } from './chery-evidence-rules';
 
 const isCheryBrand = (value: string) => ['chery', 'brand_chery', 'brandpack_chery_v1'].includes((value || '').toLowerCase());
@@ -411,6 +412,7 @@ export const brandPacksService = {
   evaluateRules: (dto: EvaluateRulesDto): EvaluatedRulesResponse => {
     if (isCheryBrand(dto.brandId)) {
       const pack = brandPacksService.getBrandPackForBrand(dto.brandId);
+      pack.rules = minimumEvidenceRules(pack.rules, dto);
       return {
         brandPackId: pack.id, brandPackVersion: pack.version, packName: pack.name,
         resolvedRules: pack.rules, mandatoryCount: pack.rules.filter(rule => rule.isMandatory).length,
@@ -435,7 +437,7 @@ export const brandPacksService = {
     }
 
     // Conditional: Noise or Operational Glitch
-    if (dto.noiseFault) {
+    if (dto.concernType ? dto.concernType !== 'VISUAL' : dto.noiseFault) {
       resolvedRules.push(CONDITIONAL_CORE_RULES.video_noise);
     }
 
@@ -458,14 +460,15 @@ export const brandPacksService = {
       resolvedRules.push(...COMMON_TIER2_RULES);
     }
 
-    const mandatoryCount = resolvedRules.filter((r) => r.isMandatory).length;
-    const optionalCount = resolvedRules.length - mandatoryCount;
+    const minimumRules = minimumEvidenceRules(resolvedRules, dto);
+    const mandatoryCount = minimumRules.filter((r) => r.isMandatory).length;
+    const optionalCount = minimumRules.length - mandatoryCount;
 
     return {
       brandPackId: isByd ? 'brandpack_byd_v1' : `brandpack_${(dto.brandId || 'general').toLowerCase()}_v1`,
       brandPackVersion: 1,
       packName: isByd ? 'BYD Attachment A Pack' : `${dto.brandId || 'General'} Standard Pack`,
-      resolvedRules,
+      resolvedRules: minimumRules,
       mandatoryCount,
       optionalCount,
     };
