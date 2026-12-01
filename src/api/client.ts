@@ -61,7 +61,7 @@ class ApiClient {
     try { cachedUserId = JSON.parse(sessionStorage.getItem('booran-user') || 'null')?.id || cachedUserId; } catch {}
     const sessionKey = this.token ? `user:${cachedUserId}` : 'public';
     const cacheKey = `${sessionKey}:${sitePermissionKey()}:${url}`;
-    const cacheable = !options.method || options.method === 'GET';
+    const cacheable = (!options.method || options.method === 'GET') && !endpoint.startsWith('/tdl/');
 
     try {
       const response = await fetch(url, {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { apiClient } from '../src/api/client';
+import { readCache, writeCache } from '../web/storage';
 
 vi.mock('../src/config/env', () => ({ ENV: { API_URL: 'https://warranty.test/api/v1', TIMEOUT_MS: 1000 } }));
 vi.mock('../web/storage', () => ({ readCache: vi.fn(), writeCache: vi.fn() }));
@@ -10,9 +11,19 @@ vi.hoisted(() => {
 const unauthorized = vi.fn(() => apiClient.setToken(null));
 
 beforeEach(() => {
+  vi.mocked(readCache).mockClear(); vi.mocked(writeCache).mockClear();
   unauthorized.mockClear();
   apiClient.setToken('test-session');
   apiClient.setOnUnauthorized(unauthorized);
+});
+
+it('never persists TDL customer snapshots or restores them after a network failure', async () => {
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ items: [], total: 0 }));
+  await apiClient.get('/tdl/history?siteId=a');
+  expect(writeCache).not.toHaveBeenCalled();
+  fetchMock.mockRejectedValue(new TypeError('offline'));
+  await expect(apiClient.get('/tdl/history?siteId=a')).rejects.toThrow('offline');
+  expect(readCache).not.toHaveBeenCalled();
 });
 
 afterEach(() => vi.restoreAllMocks());

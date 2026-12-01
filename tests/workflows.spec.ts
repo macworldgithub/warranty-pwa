@@ -333,7 +333,13 @@ test("technician issues, signs and returns a courtesy vehicle agreement", async 
     .getByText(/I acknowledge the Privacy Act Collection Notice/)
     .click();
   await page.getByText("Customer Signature & Staff", { exact: true }).click();
-  await page.getByText(/Tap to Auto-Certify Signature/).click();
+  const signature = page.getByLabel('Customer signature pad', { exact: true });
+  await signature.scrollIntoViewIfNeeded();
+  const bounds = await signature.boundingBox();
+  if (!bounds) throw new Error('Customer signature pad is not visible.');
+  await page.mouse.move(bounds.x + 20, bounds.y + 30); await page.mouse.down();
+  await page.mouse.move(bounds.x + 80, bounds.y + 50, { steps: 8 });
+  await page.mouse.move(bounds.x + 130, bounds.y + 25, { steps: 8 }); await page.mouse.up();
   await page.getByPlaceholder("e.g. Shaun Davies").fill("Workflow Staff");
   await page.getByText("Save & Activate Agreement", { exact: true }).click();
   await expect(

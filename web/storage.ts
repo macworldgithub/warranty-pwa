@@ -61,6 +61,9 @@ export function resolveMedia(uri: string) {
   const local = urls.get(uri);
   if (local) return local;
   if (!uri || /^(blob:|data:|file:|content:)/.test(uri)) return uri;
+  // Bundled app assets belong to the app origin, including deployments under
+  // a path prefix. Only evidence URLs should be resolved against the backend.
+  if (!/^\/(?:uploads|api)(?:\/|$)/.test(uri) && /^\/(?:[^?#]*\/)?(?:assets|icons|ocr)\//.test(uri)) return uri;
   const base = (import.meta.env.VITE_API_HOST || (typeof localStorage !== 'undefined' ? localStorage.getItem('booran-api-host') : '') || 'https://warranty-evidence.omnisuiteai.com').replace(/\/+$/, '');
   let resolved = new URL(uri, base + '/');
   if (resolved.hostname.endsWith('.amazonaws.com') && resolved.pathname.startsWith('/cases/')) {

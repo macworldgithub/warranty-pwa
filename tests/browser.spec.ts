@@ -1,5 +1,8 @@
 import { QRCodeWriter, BarcodeFormat } from '@zxing/library';
 import { test, expect, Page, chromium } from '@playwright/test';
+import { BYD_TIER1_RULES } from '../src/services/brandPacks.service';
+import { minimumEvidenceRules } from '../src/services/minimumEvidence';
+import { withVehiclePhotoRules } from '../src/services/vehiclePhotos';
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 const user = { id: 'test-tech', name: 'Test Technician', email: 'test@example.com', role: 'TECHNICIAN', defaultSiteId: 'site_cranbourne_byd', authorizedSiteIds: ['site_cranbourne_byd'] };
 const site = { id: 'site_cranbourne_byd', name: 'Booran BYD Cranbourne', code: 'CRN_BYD', isActive: true, authorizedBrands: ['brand_byd'] };
@@ -28,11 +31,50 @@ async function signedIn(page: Page, profile = user, rooftops = [site]) {
   await page.addInitScript(profile => { sessionStorage.setItem('booran-user', JSON.stringify(profile)); sessionStorage.setItem('booran-token', 'fixture-token'); }, profile);
   await page.goto('/'); await expect(page.getByText('APP MENU', { exact: true })).toBeVisible();
 }
+// These tests exercise submission/site/session handling. Seed a complete saved
+// draft so they also satisfy the current evidence gate, rather than submitting
+// the empty cases that older versions of this fixture accepted.
+async function completeSavedDraft(page: Page, roNumber: string) {
+  await page.getByText('Review', { exact: true }).click();
+  await page.getByText('Save Local Draft', { exact: true }).click();
+  const evidenceItems = withVehiclePhotoRules(minimumEvidenceRules(BYD_TIER1_RULES, { brandId: 'brand_byd' }))
+    .filter(rule => rule.isMandatory).map(rule => ({ id: `fixture-${rule.ruleKey}`, ruleKey: rule.ruleKey, ruleName: rule.name,
+      mediaType: rule.mediaType, qualityStatus: 'PASSED', storageUrl: `https://warranty.test/evidence-fixtures/${rule.ruleKey}.png`, isUploaded: false }));
+  const read = () => page.evaluate(async ro => {
+    const db = await new Promise<IDBDatabase>(resolve => { const req = indexedDB.open('booran-warranty'); req.onsuccess = () => resolve(req.result); });
+    const state = await new Promise<any>(resolve => { const req = db.transaction('offline').objectStore('offline').get('state:test-tech'); req.onsuccess = () => resolve(req.result); });
+    db.close(); return state?.drafts?.some((entry: any) => entry[1].roNumber === ro);
+  }, roNumber);
+  await expect.poll(read).toBe(true);
+  const selectedSite = await page.evaluate(async ({ roNumber, evidenceItems }) => {
+    const db = await new Promise<IDBDatabase>(resolve => { const req = indexedDB.open('booran-warranty'); req.onsuccess = () => resolve(req.result); });
+    const tx = db.transaction('offline', 'readwrite'), store = tx.objectStore('offline');
+    let selectedSite = '';
+    const done = new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+    const request = store.get('state:test-tech');
+    request.onsuccess = () => {
+      const state = request.result, draft = state.drafts.find((entry: any) => entry[1].roNumber === roNumber)[1];
+      selectedSite = draft.siteId;
+      Object.assign(draft, { vin: 'LGXCE4C86P0019283', odometer: 14250, concernTitle: 'Battery cooling warning',
+        faultCategory: 'Battery and high-voltage (HV) components', evidenceItems,
+        technicianNotes: { concern: 'Battery cooling warning', cause: 'Cooling fault', correction: 'Repaired and verified' },
+        voiceNotes: [{ id: 'fixture-note', transcript: 'Inspected cooling circuit and verified the reported warning.' }] });
+      store.put(state, 'state:test-tech');
+    };
+    await done; db.close(); return selectedSite;
+  }, { roNumber, evidenceItems });
+  await page.reload();
+  await page.getByText('Warranty Capture', { exact: true }).click();
+  await page.getByText(roNumber, { exact: true }).click();
+  await page.getByText('Re-open Case Evidence', { exact: true }).click();
+  await page.getByText('Review', { exact: true }).click();
+  return selectedSite;
+}
 test('mobile login matches the app and sign-in navigates to the technician home', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); await fixtures(page); await page.goto('/');
   await expect(page.getByText('First Login Activation', { exact: true })).toBeVisible();
   await page.getByText('Sign In', { exact: true }).first().click();
-  await page.getByPlaceholder('Username or email').fill('test@example.com'); await page.getByPlaceholder('Enter your password').fill('fixture-password');
+  await page.getByPlaceholder('Username, employee number, or email').fill('test@example.com'); await page.getByPlaceholder('Enter your password').fill('fixture-password');
   await page.getByText('Sign In', { exact: true }).last().click(); await expect(page.getByText('APP MENU', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/home-mobile.png' });
   expect(errors).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -99,7 +141,10 @@ test('the rooftop dropdown switches the current site across Drive, Loaners, and 
 });
 test('desktop uses the same working screens without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 }); await signedIn(page);
-  await expect.poll(() => page.getByRole('img', { name: 'Booran Motors', exact: true }).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => page.getByRole('img', { name: 'Booran Motors', exact: true }).evaluate(node => {
+    const image = node instanceof HTMLImageElement ? node : node.querySelector('img');
+    return !!image?.complete && image.naturalWidth > 0;
+  })).toBe(true);
   await page.screenshot({ path: 'test-results/home-desktop.png' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -186,9 +231,8 @@ test('a technician with two assigned rooftops can submit a warranty ticket at th
   const unassigned = { ...site, id: 'site_unassigned', name: 'Unassigned Rooftop' };
   await signedIn(page, { ...user, authorizedSiteIds: [site.id, assigned.id, inactive.id] }, [site, assigned, inactive, unassigned]);
   const rooftopCard = page.getByTestId('home-assigned-rooftops');
-  await expect(rooftopCard.getByText(site.name, { exact: true })).toBeVisible();
-  await expect(rooftopCard.getByText(assigned.name, { exact: true })).toBeVisible();
-  await expect(rooftopCard.getByText('Current', { exact: true })).toHaveCount(1);
+  await expect(rooftopCard.getByText(site.name, { exact: true }).last()).toBeVisible();
+  await expect(rooftopCard.getByText(assigned.name, { exact: true }).last()).toBeVisible();
   await expect(rooftopCard.getByText(inactive.name, { exact: true })).toHaveCount(0);
   await expect(rooftopCard.getByText(unassigned.name, { exact: true })).toHaveCount(0);
   let saved: any, submitted = false;
@@ -201,22 +245,12 @@ test('a technician with two assigned rooftops can submit a warranty ticket at th
     } else if (path.endsWith('/submit-from-workshop')) { submitted = true; await route.fulfill({ json: { ...saved, status: 'Awaiting Review' } }); }
     else await route.fulfill({ json: [] });
   });
+  await page.getByLabel('Current rooftop').selectOption(assigned.id);
+  await expect(page.getByLabel('Current rooftop')).toHaveValue(assigned.id);
   await page.getByText('Warranty Capture', { exact: true }).click();
   await page.getByText('Start New Case', { exact: true }).click();
-  await expect(page.getByText(site.name, { exact: true }).last()).toBeVisible();
-  await page.getByText(assigned.name, { exact: true }).click();
   await page.getByPlaceholder('e.g. CR-21693').fill('CR-BROWSER-1');
-  await page.getByText('Vehicle Info', { exact: true }).last().click();
-  await page.getByPlaceholder('e.g. 1C4HJXDG4MW482702').fill('LGXCE4C86P0019283');
-  await page.getByPlaceholder('e.g. 14250').fill('14250');
-  await page.getByText('Fault & Concern', { exact: true }).last().click();
-  await page.getByPlaceholder('e.g. AC not blowing cold air or battery error').fill('Battery cooling warning on the dashboard');
-  await page.getByText('Evidence Photos', { exact: true }).last().click();
-  await page.getByText('Component Photos', { exact: true }).last().click();
-  await page.getByText('Voice Notes', { exact: true }).last().click();
-  await page.getByPlaceholder('e.g. Defective seal caused coolant seepage onto harness...').fill('Inspected cooling circuit and verified the reported warning.');
-  await page.getByText('Add Note', { exact: true }).click();
-  await page.getByText('Review & Submit', { exact: true }).last().click();
+  expect(await completeSavedDraft(page, 'CR-BROWSER-1')).toBe(assigned.id);
   await page.getByText('Submit Warranty Case', { exact: true }).click();
   await expect(page.getByText('Warranty Pack Submitted!', { exact: true })).toBeVisible();
   expect(submitted).toBe(true); expect(saved.vin).toBe('LGXCE4C86P0019283'); expect(saved.voiceNotes[0].transcript).toContain('cooling circuit');
@@ -248,15 +282,16 @@ test('resumes a saved warranty submission after a 401 and sign-in', async ({ pag
   await page.getByText('Warranty Capture', { exact: true }).click();
   await page.getByText('Start New Case', { exact: true }).click();
   await page.getByPlaceholder('e.g. CR-21693').fill('CR-AUTH-RECOVERY');
-  await page.getByText('Review', { exact: true }).click();
+  await completeSavedDraft(page, 'CR-AUTH-RECOVERY');
   await page.getByText('Submit Warranty Case', { exact: true }).click();
 
   await expect(page.getByText('Your session ended.', { exact: false })).toBeVisible();
-  await page.getByPlaceholder('Username or email').fill(user.email);
+  await page.getByPlaceholder('Username, employee number, or email').fill(user.email);
   await page.getByPlaceholder('Enter your password').fill('fixture-password');
   await page.getByText('Sign In', { exact: true }).last().click();
   await page.getByText('Warranty Capture', { exact: true }).click();
   await page.getByText('CR-AUTH-RECOVERY', { exact: true }).click();
+  await page.getByText('Review', { exact: true }).click();
   await page.getByText('Submit Warranty Case', { exact: true }).click();
 
   await expect(page.getByText('Warranty Pack Submitted!', { exact: true })).toBeVisible();

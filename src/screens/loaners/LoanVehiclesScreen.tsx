@@ -1,4 +1,6 @@
 import { LoanReservationsPanel } from './LoanReservationsPanel';
+import { TdlRecordsPanel } from './TdlRecordsPanel';
+import { sitePermissionKey } from '../../services/siteAccess';
 import { LoanReservation } from '../../types/loanReservation.types';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -106,7 +108,7 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
 
   const isTechnician = user?.role === 'TECHNICIAN';
   const isClerk = user?.role === 'CLERK';
-  const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const isNetworkAdmin = user?.role === 'ADMIN';
   const assignedSiteIds = user?.authorizedSiteIds?.length ? user.authorizedSiteIds : [];
   const technicianSiteId = isNetworkAdmin ? 'all' : activeSiteId || user?.defaultSiteId || assignedSiteIds[0] || '';
   const [siteDirectory, setSiteDirectory] = useState<Site[] | null>();
@@ -229,7 +231,7 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
         setRefreshing(false);
       }
     }
-  }, [effectiveSiteId]);
+  }, [effectiveSiteId, user?.role, user?.authorizedSiteIds?.join(',')]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -471,6 +473,7 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
         </View>
 
         {/* ── KPI STAT CARDS ─────────────────────────────────── */}
+        <TdlRecordsPanel siteId={effectiveSiteId} permissionKey={sitePermissionKey()} isAdmin={user?.role === 'ADMIN'} />
         <LoanReservationsPanel
           key={effectiveSiteId}
           siteId={isTechnician || isClerk ? technicianSiteId : selectedSiteId}

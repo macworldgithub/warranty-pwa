@@ -19,7 +19,7 @@ test('regression: the next technician must not see the previous technician’s r
   await page.getByLabel('Log Out', { exact: true }).click(); await page.getByText('Log Out', { exact: true }).last().click();
   await expect(page.getByText('First Login Activation', { exact: true })).toBeVisible();
   await page.getByText('Sign In', { exact: true }).first().click();
-  await page.getByPlaceholder('Username or email').fill('audit-b@example.com'); await page.getByPlaceholder('Enter your password').fill('audit-password');
+  await page.getByPlaceholder('Username, employee number, or email').fill('audit-b@example.com'); await page.getByPlaceholder('Enter your password').fill('audit-password');
   await page.getByText('Sign In', { exact: true }).last().click(); await page.getByText('Internal Test Drive', { exact: true }).click();
   await expect(page.getByText('Previous drives', { exact: true })).toBeVisible();
   await expect(page.getByText('AUDIT-A-123', { exact: true })).toHaveCount(0);

@@ -27,3 +27,11 @@ it('never adds a session token to third-party images or local camera blobs', () 
   expect(resolveMedia('blob:local-camera')).toBe('blob:local-camera');
   expect(resolveMedia('data:image/png;base64,test')).toBe('data:image/png;base64,test');
 });
+it.each(['/assets/logo-hash.png', '/src/assets/images/logo.png', '/warranty/assets/logo.png', '/icons/icon-192.png', '/ocr/worker.js'])('keeps bundled asset %s on the application origin', uri => {
+  expect(resolveMedia(uri)).toBe(uri);
+});
+it('still authenticates evidence folders named assets', () => {
+  const url = new URL(resolveMedia('/uploads/case-a/assets/photo.png'));
+  expect(url.origin).toBe('https://backend.test');
+  expect(url.searchParams.get('access_token')).toBe('test-session');
+});
