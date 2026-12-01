@@ -25,12 +25,12 @@ test('the production service worker submits a saved case after all app windows c
       const db = await new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open('booran-warranty');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
       const tx=db.transaction('offline','readwrite'); const store=tx.objectStore('offline');
       store.put({userId:'background-tech',token:'test-token',apiUrl},'sync:active-session');
-      store.put({uploads:[['background-case',{id:'background-case',technicianId:'background-tech',roNumber:'RO-BACKGROUND',concernTitle:'Saved with the app closed',voiceNotes:[{id:'note-bg',transcript:'Saved offline note'}],evidenceItems:[]}]],drafts:[],inspections:[]},'state:background-tech');
+      store.put({uploads:[['background-case',{id:'background-case',technicianId:'background-tech',roNumber:'RO-BACKGROUND',concernTitle:'Saved with the app closed',technicianNotes:{concern:'Brake vibration',cause:'Disc runout',correction:'Replaced discs'},voiceNotes:[{id:'note-bg',transcript:'Saved offline note'}],evidenceItems:[]}]],drafts:[],inspections:[]},'state:background-tech');
       await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});db.close();
     },{apiUrl});
     await page.close();
     await cdp.send('ServiceWorker.dispatchSyncEvent',{origin:'http://localhost:4173',registrationId:registrationId!,tag:'booran-sync',lastChance:false});
     await expect.poll(()=>requests.some(item=>item.url.endsWith('/submit-from-workshop')),{timeout:15000}).toBe(true);
-    expect(requests[0]).toMatchObject({method:'PATCH',body:{concernTitle:'Saved with the app closed',voiceNotes:[{id:'note-bg',transcript:'Saved offline note'}]}});
+    expect(requests[0]).toMatchObject({method:'PATCH',body:{concernTitle:'Saved with the app closed',technicianNotes:{concern:'Brake vibration',cause:'Disc runout',correction:'Replaced discs'},voiceNotes:[{id:'note-bg',transcript:'Saved offline note'}]}});
   } finally {await control.close();await new Promise<void>(resolve=>backend.close(()=>resolve()));}
 });

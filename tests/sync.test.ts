@@ -30,7 +30,7 @@ it('retries an interrupted upload using the existing server case', async () => {
   expect(await syncManager.syncPendingCases()).toEqual({ synced: 0, failed: 1 });
   expect(offlineStorage.getPendingUploads()[0].id).toBe('CASE-RO123-1234');
   expect(await syncManager.syncPendingCases()).toEqual({ synced: 1, failed: 0 }); expect(mocks.createCase).toHaveBeenCalledTimes(1);
-  expect(mocks.updateCase).not.toHaveBeenCalled();
+  expect(mocks.updateCase).toHaveBeenCalledTimes(1);
   expect(mocks.submitFromWorkshop.mock.calls[0][0]).toBe('CASE-RO123-1234');
 });
 it('keeps another technician’s queued case out of the current session', async () => {
@@ -54,4 +54,31 @@ it('preserves the MIME type and extension of an offline DTC report', async () =>
   expect(report.name).toBe('RO123DiagnosticEvidence.pdf');
   expect(report.type).toBe('application/pdf');
   expect(await report.text()).toBe('%PDF-1.7');
+});
+
+it('keeps the same creation key and brand evidence fields after a lost create response', async () => {
+  const { offlineStorage, syncManager } = await setup();
+  const item = offlineStorage.getPendingUploads()[0];
+  Object.assign(item, { idempotencyKey: 'evidence-draft-123', brandId: 'brand_chery', submissionType: 'PWA', concernType: 'BOTH', causalPartNumber: 'CHERY-123' });
+  mocks.createCase.mockRejectedValueOnce(new Error('Server response lost'));
+  expect(await syncManager.syncPendingCases()).toEqual({ synced: 0, failed: 1 });
+  expect(offlineStorage.getPendingUploads()).toHaveLength(1);
+  expect(await syncManager.syncPendingCases()).toEqual({ synced: 1, failed: 0 });
+  for (const [dto] of mocks.createCase.mock.calls) {
+    expect(dto).toMatchObject({ idempotencyKey: 'evidence-draft-123', brandId: 'brand_chery', submissionType: 'PWA', concernType: 'BOTH', causalPartNumber: 'CHERY-123' });
+  }
+});
+
+it('persists edited evidence details before retrying a checkpointed server case', async () => {
+  const { offlineStorage, syncManager } = await setup();
+  const item = offlineStorage.getPendingUploads()[0];
+  item.submission = { caseId: 'CASE-RO123-1234', apiUrl: 'https://warranty.test/api/v1' };
+  item.id = item.submission.caseId;
+  Object.assign(item, { brandId: 'brand_kia', submissionType: 'CLAIM', concernType: 'OPERATIONAL', causalPartNumber: 'KIA-456' });
+  offlineStorage.removePendingUpload('local_case_1');
+  offlineStorage.queuePendingUpload(item);
+  expect(await syncManager.syncPendingCases()).toEqual({ synced: 1, failed: 0 });
+  expect(mocks.createCase).not.toHaveBeenCalled();
+  expect(mocks.updateCase).toHaveBeenCalledWith(item.id, expect.objectContaining({ submissionType: 'CLAIM', concernType: 'OPERATIONAL', causalPartNumber: 'KIA-456' }));
+  expect(mocks.updateCase.mock.invocationCallOrder[0]).toBeLessThan(mocks.uploadEvidenceFile.mock.invocationCallOrder[0]);
 });

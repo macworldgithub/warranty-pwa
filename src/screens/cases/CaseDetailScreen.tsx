@@ -563,6 +563,13 @@ export const CaseDetailScreen: React.FC<CaseDetailScreenProps> = ({
           <Text style={styles.concernTitleText}>
             {currentCase.concernTitle || 'No title entered'}
           </Text>
+          {(currentCase.technicianNotes?.concern || currentCase.technicianNotes?.cause || currentCase.technicianNotes?.correction) && (
+            <View style={{ marginTop: 8, marginBottom: 8, gap: 4 }}>
+              {!!currentCase.technicianNotes?.concern && <Text style={{ fontSize: 13, color: colors.textSecondary }}>Concern: {currentCase.technicianNotes.concern}</Text>}
+              {!!currentCase.technicianNotes?.cause && <Text style={{ fontSize: 13, color: colors.textSecondary }}>Cause: {currentCase.technicianNotes.cause}</Text>}
+              {!!currentCase.technicianNotes?.correction && <Text style={{ fontSize: 13, color: colors.textSecondary }}>Correction: {currentCase.technicianNotes.correction}</Text>}
+            </View>
+          )}
           <View style={styles.badgeRow}>
             <Badge label={currentCase.faultCategory || 'General'} variant="neutral" size="sm" />
             <Badge label={currentCase.repairStage || 'Repair complete'} variant="neutral" size="sm" />

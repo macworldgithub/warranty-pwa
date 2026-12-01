@@ -1,3 +1,4 @@
+import { filterSiteRecords } from './siteAccess';
 import { WarrantyCase, PowertrainType } from '../types';
 
 export interface RooftopVehicle {
@@ -447,6 +448,6 @@ export const rooftopVehiclesService = {
       }
     }
 
-    return Array.from(vehicleMap.values());
+    return filterSiteRecords(Array.from(vehicleMap.values()), siteId);
   },
 };

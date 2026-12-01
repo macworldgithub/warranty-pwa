@@ -2,14 +2,24 @@ import type { BrandPackRule } from '../types';
 
 export const VEHICLE_PHOTO_CATEGORIES = [
   { ruleKey: 'front_vehicle_photo', name: 'FRONT', description: 'Full front of the vehicle, including the number plate.', isMandatory: true },
-  { ruleKey: 'rear_vehicle_photo', name: 'REAR', description: 'Full rear of the vehicle, including the number plate.', isMandatory: true },
-  { ruleKey: 'odometer_photo', name: 'ODO/DASH', description: 'Dashboard with the odometer reading clearly visible.', isMandatory: true },
-  { ruleKey: 'vin_photo', name: 'VIN PLATE', description: 'VIN plate with all characters clearly readable.', isMandatory: true },
-  { ruleKey: 'engine_bay_photo', name: 'ENGINE BAY', description: 'Open engine bay or front electronics compartment.', isMandatory: true },
+  { ruleKey: 'engine_bay_photo', name: 'ENGINE', description: 'Open engine bay or front electronics compartment.', isMandatory: true },
   // Preserve existing Australian passenger/driver side evidence keys.
   { ruleKey: 'passenger_side_photo', name: 'LEFT SIDE', description: 'Full left side, looking forward from inside the vehicle.', isMandatory: true },
+  { ruleKey: 'rear_vehicle_photo', name: 'REAR', description: 'Full rear of the vehicle, including the number plate.', isMandatory: true },
   { ruleKey: 'driver_side_photo', name: 'RIGHT SIDE', description: 'Full right side, looking forward from inside the vehicle.', isMandatory: true },
+  { ruleKey: 'vin_photo', name: 'VIN PLATE', description: 'VIN plate with all characters clearly readable.', isMandatory: true },
+  { ruleKey: 'odometer_photo', name: 'ODOMETER & CLUSTER', description: 'Dashboard with the odometer reading and cluster clearly visible.', isMandatory: true },
   { ruleKey: 'modifications_photo', name: 'MODIFICATIONS', description: 'Any vehicle modifications, if applicable.', isMandatory: false },
+] as const;
+
+export const VEHICLE_INSPECTION_PHOTO_CATEGORIES = [
+  { ruleKey: 'front_vehicle_photo', name: 'FRONT', description: 'Full front of the vehicle, including the number plate.', isMandatory: true },
+  { ruleKey: 'passenger_side_photo', name: 'LEFT SIDE, INCLUDING WHEELS', description: 'Full left side of the vehicle, including wheels.', isMandatory: true },
+  { ruleKey: 'rear_vehicle_photo', name: 'REAR', description: 'Full rear of the vehicle, including the number plate.', isMandatory: true },
+  { ruleKey: 'driver_side_photo', name: 'RIGHT SIDE, INCLUDING WHEELS', description: 'Full right side of the vehicle, including wheels.', isMandatory: true },
+  { ruleKey: 'back_seat_photo', name: 'BACK SEAT', description: 'Clear view of the back seat interior.', isMandatory: true },
+  { ruleKey: 'front_seat_photo', name: 'FRONT SEAT', description: 'Clear view of the front seats and cabin.', isMandatory: true },
+  { ruleKey: 'odometer_photo', name: 'ODOMETER, CLUSTER & WARNING LIGHTS', description: 'Dashboard showing odometer, cluster, and any warning lights.', isMandatory: true },
 ] as const;
 
 
@@ -26,6 +36,10 @@ export function hasVehiclePhoto(item?: PhotoEvidence, uploadedOnly = false): boo
 }
 export function missingVehiclePhotos(items: readonly PhotoEvidence[], uploadedOnly = false) {
   return VEHICLE_PHOTO_CATEGORIES.filter(category => category.isMandatory &&
+    !items.some(item => evidenceRuleKeysMatch(item.ruleKey, category.ruleKey) && hasVehiclePhoto(item, uploadedOnly)));
+}
+export function missingVehicleInspectionPhotos(items: readonly PhotoEvidence[], uploadedOnly = false) {
+  return VEHICLE_INSPECTION_PHOTO_CATEGORIES.filter(category => category.isMandatory &&
     !items.some(item => evidenceRuleKeysMatch(item.ruleKey, category.ruleKey) && hasVehiclePhoto(item, uploadedOnly)));
 }
 

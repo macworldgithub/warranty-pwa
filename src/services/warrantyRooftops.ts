@@ -7,7 +7,7 @@ export function assignedWarrantySiteIds(user: User | null): string[] {
 
 export function availableWarrantySites(sites: Site[], user: User | null): Site[] {
   const assigned = assignedWarrantySiteIds(user);
-  const networkView = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const networkView = user?.role === 'ADMIN';
   return sites.filter(site => site.isActive !== false && (networkView || assigned.includes(site.id)));
 }
 

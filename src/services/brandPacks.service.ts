@@ -1,7 +1,22 @@
 import { BrandPack, BrandPackRule, EvaluateRulesDto, EvaluatedRulesResponse } from '../types';
+import { minimumEvidenceRules } from './minimumEvidence';
 import { CHERY_EVIDENCE_RULES } from './chery-evidence-rules';
 
 const isCheryBrand = (value: string) => ['chery', 'brand_chery', 'brandpack_chery_v1'].includes((value || '').toLowerCase());
+const isGwmBrand = (value: string) => ['gwm', 'brand_gwm', 'brandpack_gwm_v1'].includes((value || '').toLowerCase());
+
+export const GWM_EVIDENCE_RULES: BrandPackRule[] = [
+  { id: 'rule_gwm_front', ruleKey: 'front_vehicle_photo', name: 'Front', description: 'Full front of the vehicle, including the number plate.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]Front.jpg', guidanceText: 'Capture complete front of vehicle with registration plate visible.' },
+  { id: 'rule_gwm_engine', ruleKey: 'engine_bay_photo', name: 'Engine', description: 'Open engine bay or front motor compartment.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]Engine.jpg', guidanceText: 'Capture full engine bay clearly.' },
+  { id: 'rule_gwm_left', ruleKey: 'passenger_side_photo', name: 'Left Side', description: 'Full left side of the vehicle.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]LeftSide.jpg', guidanceText: 'Capture full left side profile.' },
+  { id: 'rule_gwm_rear', ruleKey: 'rear_vehicle_photo', name: 'Rear', description: 'Full rear of the vehicle, including the number plate.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]Rear.jpg', guidanceText: 'Capture complete rear of vehicle with registration plate visible.' },
+  { id: 'rule_gwm_right', ruleKey: 'driver_side_photo', name: 'Right Side', description: 'Full right side of the vehicle.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]RightSide.jpg', guidanceText: 'Capture full right side profile.' },
+  { id: 'rule_gwm_vin', ruleKey: 'vin_photo', name: 'VIN Plate', description: 'VIN plate with all 17 characters clearly readable.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]VINPlate.jpg', guidanceText: 'Plate or windscreen VIN clearly readable.' },
+  { id: 'rule_gwm_odo', ruleKey: 'odometer_photo', name: 'Odometer & Cluster', description: 'Instrument cluster showing odometer and warning lights.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]OdometerCluster.jpg', guidanceText: 'Cluster powered on with odometer clearly readable.' },
+  { id: 'rule_gwm_mods', ruleKey: 'modifications_photo', name: 'Modifications', description: 'Any aftermarket modifications, if fitted (optional).', mediaType: 'image', tier: 1, isMandatory: false, namingConvention: '[DealerRONumber]Modifications.jpg', guidanceText: 'Optional: photograph any vehicle modifications.' },
+  { id: 'rule_gwm_fault_close', ruleKey: 'fault_closeup', name: 'Fault Close-up', description: 'Macro close-up showing the defect.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]FaultClose.jpg', guidanceText: 'Fill frame with the fault or leak.' },
+  { id: 'rule_gwm_fault_loc', ruleKey: 'fault_location', name: 'Fault Location / Orientation', description: 'Wider shot showing where the defect sits on the vehicle.', mediaType: 'image', tier: 1, isMandatory: true, namingConvention: '[DealerRONumber]FaultLocation.jpg', guidanceText: 'Show surrounding assembly context.' },
+];
 
 /**
  * Standard BYD Attachment A Brand Pack Rules
@@ -354,6 +369,22 @@ export const brandPacksService = {
         rules: CHERY_EVIDENCE_RULES.map(rule => ({ ...rule })),
       };
     }
+    if (isGwmBrand(brandIdOrName)) {
+      return {
+        id: 'brandpack_gwm_v1', brandId: 'brand_gwm', brandName: 'GWM',
+        version: 1, status: 'PUBLISHED', name: 'GWM Warranty Evidence Requirements',
+        description: 'GWM claim photo sequence (Front, Engine, Left Side, Rear, Right Side, VIN Plate, Odometer & Cluster, Modifications optional) and defect evidence.',
+        rules: [
+          ...GWM_EVIDENCE_RULES.map(rule => ({ ...rule })),
+          CONDITIONAL_CORE_RULES.old_part_serial,
+          CONDITIONAL_CORE_RULES.new_part_serial,
+          CONDITIONAL_CORE_RULES.diagnostic_evidence,
+          CONDITIONAL_CORE_RULES.video_noise,
+          CONDITIONAL_CORE_RULES.before_repair,
+          CONDITIONAL_CORE_RULES.after_repair,
+        ],
+      };
+    }
     const isByd =
       (brandIdOrName || '').toLowerCase().includes('byd') ||
       brandIdOrName === 'brand_byd';
@@ -411,10 +442,30 @@ export const brandPacksService = {
   evaluateRules: (dto: EvaluateRulesDto): EvaluatedRulesResponse => {
     if (isCheryBrand(dto.brandId)) {
       const pack = brandPacksService.getBrandPackForBrand(dto.brandId);
+      pack.rules = minimumEvidenceRules(pack.rules, dto);
       return {
         brandPackId: pack.id, brandPackVersion: pack.version, packName: pack.name,
         resolvedRules: pack.rules, mandatoryCount: pack.rules.filter(rule => rule.isMandatory).length,
         optionalCount: pack.rules.filter(rule => !rule.isMandatory).length,
+      };
+    }
+    if (isGwmBrand(dto.brandId)) {
+      const rules: BrandPackRule[] = [...GWM_EVIDENCE_RULES.map(rule => ({ ...rule }))];
+      if (dto.partReplaced) {
+        rules.push(CONDITIONAL_CORE_RULES.old_part_serial, CONDITIONAL_CORE_RULES.new_part_serial);
+      }
+      if (dto.diagnosticsAvailable) rules.push(CONDITIONAL_CORE_RULES.diagnostic_evidence);
+      if (dto.concernType ? dto.concernType !== 'VISUAL' : dto.noiseFault) rules.push(CONDITIONAL_CORE_RULES.video_noise);
+      if (dto.repairStage === 'Repair complete') rules.push(CONDITIONAL_CORE_RULES.after_repair);
+      const minimumRules = minimumEvidenceRules(rules, dto);
+      const mandatoryCount = minimumRules.filter((r) => r.isMandatory).length;
+      return {
+        brandPackId: 'brandpack_gwm_v1',
+        brandPackVersion: 1,
+        packName: 'GWM Warranty Evidence Requirements',
+        resolvedRules: minimumRules,
+        mandatoryCount,
+        optionalCount: minimumRules.length - mandatoryCount,
       };
     }
     const isByd =
@@ -435,7 +486,7 @@ export const brandPacksService = {
     }
 
     // Conditional: Noise or Operational Glitch
-    if (dto.noiseFault) {
+    if (dto.concernType ? dto.concernType !== 'VISUAL' : dto.noiseFault) {
       resolvedRules.push(CONDITIONAL_CORE_RULES.video_noise);
     }
 
@@ -458,14 +509,15 @@ export const brandPacksService = {
       resolvedRules.push(...COMMON_TIER2_RULES);
     }
 
-    const mandatoryCount = resolvedRules.filter((r) => r.isMandatory).length;
-    const optionalCount = resolvedRules.length - mandatoryCount;
+    const minimumRules = minimumEvidenceRules(resolvedRules, dto);
+    const mandatoryCount = minimumRules.filter((r) => r.isMandatory).length;
+    const optionalCount = minimumRules.length - mandatoryCount;
 
     return {
       brandPackId: isByd ? 'brandpack_byd_v1' : `brandpack_${(dto.brandId || 'general').toLowerCase()}_v1`,
       brandPackVersion: 1,
       packName: isByd ? 'BYD Attachment A Pack' : `${dto.brandId || 'General'} Standard Pack`,
-      resolvedRules,
+      resolvedRules: minimumRules,
       mandatoryCount,
       optionalCount,
     };
@@ -474,11 +526,11 @@ export const brandPacksService = {
 
 function getCategoryKey(faultCategory?: string): string {
   const c = (faultCategory || '').toLowerCase();
-  if (c.includes('oil') || c.includes('leak') || c.includes('seep')) return 'oil_leak';
+  if (c.includes('oil') || c.includes('leak') || c.includes('seep') || c.includes('fluid') || c.includes('exhaust')) return 'oil_leak';
   if (c.includes('ecu') || c.includes('sensor')) return 'ecu_sensor';
   if (c.includes('software') || c.includes('program') || c.includes('update')) return 'software';
   if (c.includes('battery') || c.includes('hv') || c.includes('high-voltage') || c.includes('high voltage')) return 'hv_battery';
   if (c.includes('charging') || c.includes('charge')) return 'charging';
-  if (c.includes('powertrain') || c.includes('chassis') || c.includes('body')) return 'powertrain_chassis';
+  if (c.includes('powertrain') || c.includes('chassis') || c.includes('body') || c.includes('engine') || c.includes('transmission') || c.includes('brakes') || c.includes('steering') || c.includes('suspension')) return 'powertrain_chassis';
   return 'general';
 }

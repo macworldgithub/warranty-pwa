@@ -1,3 +1,4 @@
+import { needsCausalPart } from '../../services/minimumEvidence';
 import { VEHICLE_PHOTO_CATEGORIES, hasVehiclePhoto, withVehiclePhotoRules, evidenceRuleKeysMatch } from '../../services/vehiclePhotos';
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -37,14 +38,16 @@ export const Step6_ReviewSubmit: React.FC<Step6Props> = ({
   const {
     roNumber,
     siteName,
-    brandName,
+    brandName, brandId,
     vin,
     odometer,
     make,
     model,
     year,
     powertrain,
+    submissionType, concernType, causalPartNumber,
     concernTitle,
+    technicianNotes,
     faultCategory,
     resolvedRules,
     evidenceItems,
@@ -77,7 +80,7 @@ export const Step6_ReviewSubmit: React.FC<Step6Props> = ({
 
   const handleSubmit = async () => {
     if (!isReadyForSubmission) {
-      setSubmitError('Upload all seven required vehicle photos before submitting.');
+      setSubmitError('Complete all required evidence and the causal part number before submitting.');
       return;
     }
     setSubmitting(true);
@@ -199,7 +202,16 @@ export const Step6_ReviewSubmit: React.FC<Step6Props> = ({
           </TouchableOpacity>
         }
       >
+        <Text style={styles.concernText}>{submissionType === 'PWA' ? 'PWA / Pre-approval' : 'Warranty Claim'} ? {concernType}</Text>
+        {causalPartNumber ? <Text style={styles.concernText}>Causal Part Number: {causalPartNumber}</Text> : null}
         <Text style={styles.concernText}>"{concernTitle}"</Text>
+        {(technicianNotes?.concern || technicianNotes?.cause || technicianNotes?.correction) && (
+          <View style={{ marginTop: 8, gap: 4 }}>
+            {!!technicianNotes?.concern && <Text style={styles.concernText}>Concern: {technicianNotes.concern}</Text>}
+            {!!technicianNotes?.cause && <Text style={styles.concernText}>Cause: {technicianNotes.cause}</Text>}
+            {!!technicianNotes?.correction && <Text style={styles.concernText}>Correction: {technicianNotes.correction}</Text>}
+          </View>
+        )}
         <View style={styles.badgeRow}>
           <Badge label={faultCategory} variant="neutral" size="sm" />
         </View>
@@ -210,11 +222,9 @@ export const Step6_ReviewSubmit: React.FC<Step6Props> = ({
         title={`Required Evidence (${completedMandatoryCount}/${mandatoryCount} complete)`}
       >
         <View style={styles.checklist}>
-          {withVehiclePhotoRules(resolvedRules).map((rule, idx) => {
+          {[...withVehiclePhotoRules(resolvedRules), ...(needsCausalPart({ brandId }) ? [{ ruleKey: 'causal_part_number', name: 'Causal Part Number', isMandatory: true }] : [])].map(rule => {
             const ev = evidenceItems.find(e => evidenceRuleKeysMatch(e.ruleKey, rule.ruleKey));
-            const isPresent = VEHICLE_PHOTO_CATEGORIES.some(photo => evidenceRuleKeysMatch(photo.ruleKey, rule.ruleKey))
-              ? hasVehiclePhoto(ev)
-              : Boolean(ev?.fileUri || ev?.storageUrl || ev?.serverUrl);
+            const isPresent = rule.ruleKey === 'causal_part_number' ? Boolean(causalPartNumber.trim()) : rule.isMandatory ? !missingRules.some(missing => evidenceRuleKeysMatch(missing.ruleKey, rule.ruleKey)) : Boolean(ev?.fileUri || ev?.storageUrl || ev?.serverUrl);
 
             return (
               <View

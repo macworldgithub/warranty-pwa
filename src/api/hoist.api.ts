@@ -1,3 +1,4 @@
+import { filterSiteRecords, sitePermissionKey } from '../services/siteAccess';
 import { durableMutation, getLocalRecords, mergePendingRecords, cacheRecords, getOutboxJobs, getSyncSession } from '../../web/outbox';
 import { apiClient } from './client';
 import {
@@ -14,7 +15,7 @@ let memoryInspections: HoistInspection[] = [];
 let memoryScope = '';
 async function ensureMemoryScope() {
   const session = await getSyncSession();
-  const scope = session ? session.userId + ':' + session.apiUrl : 'signed-out';
+  const scope = session ? session.userId + ':' + session.apiUrl + ':' + sitePermissionKey() : 'signed-out';
   if (scope !== memoryScope) { memoryScope = scope; memoryHoists = []; memoryInspections = []; }
 }
 async function overlayPendingInspections(hoists: Hoist[]): Promise<Hoist[]> {
@@ -76,29 +77,35 @@ export const hoistApi = {
       const query = params.toString() ? `?${params.toString()}` : '';
       const data = await apiClient.get<Hoist[]>(`/hoists${query}`);
       if (Array.isArray(data)) {
-        memoryHoists = await overlayPendingInspections(numberedHoists(await mergePendingRecords('hoists', data)));
+        memoryHoists = filterSiteRecords(await overlayPendingInspections(numberedHoists(await mergePendingRecords('hoists', data))), siteId);
         return memoryHoists;
       }
-    } catch {
+    } catch (error: any) {
+      if (error?.statusCode) throw error;
       // Fallback to local store
     }
     const cached = await getLocalRecords('hoists');
-    return (await overlayPendingInspections(numberedHoists(await mergePendingRecords('hoists', cached)))).filter(h => (!facility || facility === 'all' || h.facility === facility) && (!siteId || h.siteId === siteId));
+    const restored = await overlayPendingInspections(numberedHoists(await mergePendingRecords('hoists', cached)));
+    return filterSiteRecords(restored, siteId).filter(h => !facility || facility === 'all' || h.facility === facility);
   },
 
-  getSummary: async (facility?: string): Promise<HoistSummary> => {
+  getSummary: async (facility?: string, siteId?: string): Promise<HoistSummary> => {
     await ensureMemoryScope();
-    if ((await getOutboxJobs()).some(job => ['hoists', 'hoist-inspections'].includes(job.collection))) { memoryHoists = await hoistApi.getHoists(facility); return computeSummary(facility); }
+    if ((await getOutboxJobs()).some(job => ['hoists', 'hoist-inspections'].includes(job.collection))) { memoryHoists = await hoistApi.getHoists(facility, siteId); return computeSummary(facility); }
     try {
-      const query = facility && facility !== 'all' ? `?facility=${facility}` : '';
+      const params = new URLSearchParams();
+      if (facility && facility !== 'all') params.set('facility', facility);
+      if (siteId && siteId !== 'all') params.set('siteId', siteId);
+      const query = params.size ? `?${params}` : '';
       const data = await apiClient.get<HoistSummary>(`/hoists/summary${query}`);
       if (data && typeof data.totalHoists === 'number') {
         return data;
       }
-    } catch {
+    } catch (error: any) {
+      if (error?.statusCode) throw error;
       // Fallback to local store calculation
     }
-    memoryHoists = await hoistApi.getHoists(facility);
+    memoryHoists = await hoistApi.getHoists(facility, siteId);
     return computeSummary(facility);
   },
 
@@ -106,11 +113,12 @@ export const hoistApi = {
     await ensureMemoryScope();
     try {
       const data = await apiClient.get<Hoist>(`/hoists/${id}`);
-      if (data) return data;
-    } catch {
+      if (data && filterSiteRecords([data]).length) return data;
+    } catch (error: any) {
+      if (error?.statusCode) throw error;
       // Fallback
     }
-    const found = (await getLocalRecords('hoists')).find((h) => h.id === id);
+    const found = filterSiteRecords(await getLocalRecords('hoists')).find((h) => h.id === id);
     if (found) return found;
     throw new Error('Hoist not found');
   },
@@ -172,12 +180,14 @@ export const hoistApi = {
   getInspections: async (params?: {
     hoistId?: string;
     facility?: string;
+    siteId?: string;
     shiftDate?: string;
     limit?: number;
   }): Promise<HoistInspection[]> => {
     try {
       const searchParams = new URLSearchParams();
       if (params?.hoistId) searchParams.append('hoistId', params.hoistId);
+      if (params?.siteId && params.siteId !== 'all') searchParams.append('siteId', params.siteId);
       if (params?.facility && params.facility !== 'all')
         searchParams.append('facility', params.facility);
       if (params?.shiftDate) searchParams.append('shiftDate', params.shiftDate);
@@ -185,13 +195,14 @@ export const hoistApi = {
       const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
       const data = await apiClient.get<HoistInspection[]>(`/hoists/inspections${query}`);
       if (Array.isArray(data)) {
-        return mergePendingRecords('hoist-inspections', data);
+        return filterSiteRecords(await mergePendingRecords('hoist-inspections', data), params?.siteId);
       }
-    } catch {
+    } catch (error: any) {
+      if (error?.statusCode) throw error;
       // Offline: restore this account's durable records.
     }
 
-    let list = await mergePendingRecords('hoist-inspections', await getLocalRecords('hoist-inspections'));
+    let list = filterSiteRecords(await mergePendingRecords('hoist-inspections', await getLocalRecords('hoist-inspections')), params?.siteId);
     if (params?.hoistId) {
       list = list.filter((i) => i.hoistId === params.hoistId);
     }

@@ -20,7 +20,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useNetwork } from '../../context/NetworkContext';
 import { ForgotPasswordModal } from '../../components/auth/ForgotPasswordModal';
 import { authApi } from '../../api/auth.api';
-import { sitesApi } from '../../api/sites.api';
 import { Site } from '../../types';
 import { InstallAppButton } from '../../../web/InstallAppButton';
 
@@ -120,27 +119,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   // Forgot Password Modal
   const [showForgotPasswordModal, setShowForgotPasswordModal] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-    sitesApi.getSites()
-      .then((sites) => {
-        if (!mounted) return;
-        const activeSites = (sites || []).filter((site) => site.isActive !== false);
-        if (activeSites.length > 0) {
-          setRooftopOptions(activeSites);
-          setSelectedSiteIds([activeSites[0].id]);
-        }
-      })
-      .catch((err) => {
-        console.warn('[LoginScreen] Failed to load rooftops:', err?.message || err);
-      })
-      .finally(() => {
-        if (mounted) setLoadingRooftops(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   // ── 1. PIN Step 1: Validate Workshop PIN ───────────────────────────
   const handleVerifyPin = async () => {
@@ -162,7 +140,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
     setVerifyingPin(true);
     try {
-      await authApi.verifyWorkshopPin(cleanPin);
+      const sites = await authApi.verifyWorkshopPin(cleanPin);
+      setRooftopOptions(sites);
+      setSelectedSiteIds(sites.length ? [sites[0].id] : []);
+      setLoadingRooftops(false);
       setPinStep(2);
     } catch (error) {
       if (startPinCountdown(error)) return;

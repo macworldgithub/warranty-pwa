@@ -1,3 +1,4 @@
+import { useAuth } from '../../context/AuthContext';
 import { resolveMedia } from '../../../web/storage';
 import { EvidenceAiPanel } from './EvidenceAiPanel';
 import React, { useState } from 'react';
@@ -52,6 +53,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
   photoLabel,
   addingPhoto,
 }) => {
+  const { user } = useAuth();
   const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [showSampleGuide, setShowSampleGuide] = useState(false);
@@ -105,8 +107,8 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
     setIsCapturing(true);
     try {
       let res;
-      if (source === 'pdf' || (prefersPdf && !source)) {
-        res = await (isDocumentRule ? cameraService.pickDocument() : cameraService.pickPdf());
+      if (rule.ruleKey === 'technical_hotline_pdf' || source === 'pdf' || (prefersPdf && !source)) {
+        res = await (rule.ruleKey === 'technical_hotline_pdf' ? cameraService.pickPdf() : isDocumentRule ? cameraService.pickDocument() : cameraService.pickPdf());
       } else if (source) {
         res = await cameraService.pickFromGallery(isVideo);
       } else if (isVideo) {
@@ -126,6 +128,8 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
           ruleName: rule.name,
           mediaType: capturedDocument ? 'document' : prefersPdf ? 'image' : rule.mediaType,
           mimeType: res.mimeType,
+          uploadedByRole: user?.role,
+          uploadedByUserId: user?.id,
           fileUri: res.fileUri,
           fileSize: res.fileSize || (isVideo ? 5200000 : 1850000),
           durationSeconds: res.durationSeconds,
@@ -381,7 +385,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
         <View style={styles.unopenedContainer}>
           <View style={styles.captureBtnRow}>
             <Button
-              title={isDocumentRule ? 'Upload document (PDF/TXT)' : prefersPdf ? 'Upload PDF' : isVideo ? 'Record Video (.mp4)' : addingPhoto ? 'Add Photo' : 'Capture Photo'}
+              title={rule.ruleKey === 'technical_hotline_pdf' ? 'Upload Hotline PDF' : isDocumentRule ? 'Upload document (PDF/TXT)' : prefersPdf ? 'Upload PDF' : isVideo ? 'Record Video (.mp4)' : addingPhoto ? 'Add Photo' : 'Capture Photo'}
               variant={rule.isMandatory ? 'primary' : 'secondary'}
               size="md"
               loading={isCapturing}

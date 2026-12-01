@@ -135,6 +135,8 @@ test('switching identifier modes discards an in-flight Rego result and preserves
 test('requires a state before requesting a report and rejects a mismatched state', async ({ page }) => {
   const state = await openInspection(page);
   await page.getByRole('button', { name: 'Rego', exact: true }).click();
+  await expect(page.getByLabel('Registration state', { exact: true })).toHaveValue('VIC');
+  await page.getByLabel('Registration state', { exact: true }).selectOption('');
   await page.getByLabel('Rego', { exact: true }).fill('abc-123');
   await expect(page.getByText('Look Up Rego', { exact: true }).locator('../..')).toHaveAttribute('aria-disabled', 'true');
   expect(state.lookups).toHaveLength(0);

@@ -13,7 +13,7 @@ export interface ReplayApi {
   addVoiceNotes(id: string, notes: any[]): Promise<any>;
 }
 export function caseFields(item: Partial<WarrantyCase>): Partial<CreateWarrantyCaseDto> {
-  const keys = ['siteId', 'siteName', 'brandId', 'brandName', 'brandPackId', 'brandPackVersion', 'roNumber', 'claimNumber', 'vin', 'odometer', 'make', 'model', 'year', 'powertrain', 'concernTitle', 'faultCategory', 'partReplaced', 'oldPartSerial', 'newPartSerial', 'noiseFault', 'diagnosticsAvailable', 'repairStage', 'technicianId', 'technicianName'];
+  const keys = ['idempotencyKey', 'siteId', 'siteName', 'brandId', 'brandName', 'brandPackId', 'brandPackVersion', 'roNumber', 'claimNumber', 'submissionType', 'concernType', 'causalPartNumber', 'vin', 'odometer', 'make', 'model', 'year', 'powertrain', 'concernTitle', 'technicianNotes', 'faultCategory', 'partReplaced', 'oldPartSerial', 'newPartSerial', 'noiseFault', 'diagnosticsAvailable', 'repairStage', 'technicianId', 'technicianName'];
   return Object.fromEntries(keys.filter(key => item[key] !== undefined).map(key => [key, item[key]]));
 }
 export async function evidenceForm(item: any, roNumber?: string) {
@@ -33,12 +33,13 @@ export async function evidenceForm(item: any, roNumber?: string) {
 export async function replayCase(item: WarrantyCase, api: ReplayApi, apiUrl: string, checkpoint: (oldId?: string) => Promise<void>, isCurrent: () => Promise<boolean>) {
   const requireSession = async () => { if (!(await isCurrent())) throw new Error('Session changed. Sign in to continue synchronization.'); };
   await requireSession();
+  const resuming = Boolean(item.submission);
   if (!item.submission) {
     const dto = { ...caseFields(item), voiceNotes: await serializeMedia(item.voiceNotes || []) };
     await requireSession();
     const oldId = item.id;
-    if (/^(CASE-|local_|draft_)/.test(item.id)) {
-      const created = await api.createCase({ ...dto, evidenceItems: [] });
+    if (/^(local_|draft_)/.test(item.id)) {
+      const created = await api.createCase({ ...dto, idempotencyKey: item.idempotencyKey || item.id, evidenceItems: [] });
       if (!created?.id) throw new Error('Server did not return a case ID.');
       item.id = created.id;
     } else {
@@ -48,6 +49,8 @@ export async function replayCase(item: WarrantyCase, api: ReplayApi, apiUrl: str
     item.submission = { caseId: item.id, apiUrl };
     await checkpoint(oldId);
   }
+  await requireSession();
+  if (resuming) await api.updateCase(item.id, caseFields(item));
   for (const evidence of item.evidenceItems || []) {
     if (evidence.isUploaded) continue;
     await requireSession();

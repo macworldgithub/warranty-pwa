@@ -34,6 +34,9 @@ export interface EvidenceItem {
   ruleName?: string;
   name?: string;
   mediaType: MediaType;
+  uploadedByRole?: string;
+  uploadedByUserId?: string;
+  mimeTypeVerified?: string;
   originalFileName?: string;
   oemFileName?: string;
   fileUri?: string;
@@ -100,9 +103,16 @@ export interface ChecklistSummary {
   isReadyForSubmission: boolean;
 }
 
+export interface TechnicianNotesThreeCs {
+  concern?: string;
+  cause?: string;
+  correction?: string;
+}
+
 export interface WarrantyCase {
   _id?: string;
   id: string;
+  idempotencyKey?: string;
   submission?: { caseId: string; apiUrl: string };
   siteId: string;
   siteName?: string;
@@ -112,6 +122,9 @@ export interface WarrantyCase {
   brandPackVersion?: number;
   roNumber: string;
   claimNumber?: string;
+  submissionType?: 'CLAIM' | 'PWA';
+  concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  causalPartNumber?: string;
   vin: string;
   odometer: number | null;
   make: string;
@@ -134,6 +147,7 @@ export interface WarrantyCase {
   flagHistory: FlagItem[];
   checklistSummary?: ChecklistSummary;
   clerkNotes?: string;
+  technicianNotes?: TechnicianNotesThreeCs;
   createdAt: string;
   updatedAt: string;
   submittedAt?: string;
@@ -149,6 +163,9 @@ export interface CreateWarrantyCaseDto {
   brandPackVersion?: number;
   roNumber: string;
   claimNumber?: string;
+  submissionType?: 'CLAIM' | 'PWA';
+  concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  causalPartNumber?: string;
   vin: string;
   odometer: number;
   make: string;
@@ -167,6 +184,7 @@ export interface CreateWarrantyCaseDto {
   technicianName?: string;
   evidenceItems?: EvidenceItem[];
   voiceNotes?: VoiceNote[];
+  technicianNotes?: TechnicianNotesThreeCs;
 }
 
 export interface InfoAgentVehicleMetadata {

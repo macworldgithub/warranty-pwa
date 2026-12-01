@@ -32,6 +32,9 @@ const PROMPT_SUGGESTIONS = [
 
 export const Step5_VoiceNotes: React.FC<Step5Props> = ({ onNext, onPrev }) => {
   const {
+    concernTitle,
+    technicianNotes,
+    setTechnicianNotes,
     voiceNotes,
     addVoiceNote,
     removeVoiceNote,
@@ -42,6 +45,7 @@ export const Step5_VoiceNotes: React.FC<Step5Props> = ({ onNext, onPrev }) => {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   const [manualText, setManualText] = useState('');
+  const [threeCTarget, setThreeCTarget] = useState<'note' | 'concern' | 'cause' | 'correction'>('note');
 
   const handleStartEdit = (note: VoiceNote) => {
     setEditingNoteId(note.id);
@@ -90,8 +94,66 @@ export const Step5_VoiceNotes: React.FC<Step5Props> = ({ onNext, onPrev }) => {
         </Text>
       </View>
 
+      {/* Technician Notes — Three C's */}
+      <Card title="Technician Notes — Three C's">
+        <Text style={styles.subtext}>Record structured Concern, Cause, and Correction details for the claim.</Text>
+        {(
+          [
+            { key: 'concern', label: 'Concern', placeholder: 'Customer complaint / symptom observed...', fallback: concernTitle },
+            { key: 'cause', label: 'Cause', placeholder: 'Root cause identified during diagnosis...' },
+            { key: 'correction', label: 'Correction', placeholder: 'Repair action, parts replaced, and verification...' },
+          ] as const
+        ).map((field) => (
+          <View key={field.key} style={{ marginBottom: spacing.sm }}>
+            <Text style={{ fontSize: typography.sizes.xs, fontWeight: typography.weights.bold, color: colors.textPrimary, marginBottom: 4 }}>
+              {field.label}
+            </Text>
+            <TextInput
+              accessibilityLabel={field.label}
+              placeholder={field.placeholder}
+              placeholderTextColor={colors.textMuted}
+              value={technicianNotes[field.key] || (field.key === 'concern' ? field.fallback || '' : '')}
+              onChangeText={(text) => setTechnicianNotes({ [field.key]: text })}
+              multiline
+              style={{
+                backgroundColor: colors.surfaceElevated,
+                borderRadius: spacing.borderRadius.md,
+                padding: spacing.sm,
+                color: colors.textPrimary,
+                fontSize: typography.sizes.sm,
+                borderWidth: 1,
+                borderColor: colors.borderHighlight,
+                minHeight: 54,
+              }}
+            />
+          </View>
+        ))}
+      </Card>
+
       {/* Dictation Card */}
       <Card title="Voice to Tech Dictation">
+        <Text style={styles.subtext}>Dictate into:</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.sm }}>
+          {(
+            [
+              { id: 'note', label: 'Voice Note' },
+              { id: 'concern', label: 'Concern' },
+              { id: 'cause', label: 'Cause' },
+              { id: 'correction', label: 'Correction' },
+            ] as const
+          ).map((opt) => (
+            <TouchableOpacity
+              key={opt.id}
+              activeOpacity={0.75}
+              onPress={() => setThreeCTarget(opt.id)}
+              style={[styles.suggestionChip, threeCTarget === opt.id && styles.suggestionChipSelected]}
+            >
+              <Text style={[styles.suggestionText, threeCTarget === opt.id && styles.suggestionTextSelected]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
         <Text style={styles.subtext}>Tap a suggestion to guide your dictation:</Text>
         <View style={styles.suggestionsContainer}>
           {PROMPT_SUGGESTIONS.map((sug, idx) => {
@@ -126,7 +188,13 @@ export const Step5_VoiceNotes: React.FC<Step5Props> = ({ onNext, onPrev }) => {
 
         <VoiceToTechButton
           promptSuggestion={activeSuggestion}
-          onTranscriptReady={note => addVoiceNote(note)}
+          onTranscriptReady={note => {
+            if (threeCTarget !== 'note') {
+              const existing = (technicianNotes[threeCTarget] || '').trim();
+              setTechnicianNotes({ [threeCTarget]: existing ? `${existing} ${note.transcript}` : note.transcript });
+            }
+            addVoiceNote(note);
+          }}
         />
 
         {/* Manual Type Alternative */}

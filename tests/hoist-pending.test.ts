@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 const api=vi.hoisted(()=>({get:vi.fn()}));
 vi.mock('../src/api/client',()=>({apiClient:api}));
-beforeEach(()=>{vi.resetModules();vi.stubGlobal('indexedDB',new IDBFactory());vi.stubGlobal('window',{dispatchEvent:vi.fn()});vi.stubGlobal('navigator',{});vi.stubGlobal('fetch',vi.fn().mockRejectedValue(new TypeError('offline')));});
+beforeEach(()=>{vi.resetModules();vi.stubGlobal('indexedDB',new IDBFactory());vi.stubGlobal('window',{dispatchEvent:vi.fn()});vi.stubGlobal('navigator',{});vi.stubGlobal('sessionStorage',{getItem:()=>JSON.stringify({id:'hoist-tech',role:'TECHNICIAN',authorizedSiteIds:['site-a']})});vi.stubGlobal('fetch',vi.fn().mockRejectedValue(new TypeError('offline')));});
 it('keeps an offline hoist fault visible when a stale cached server list is loaded',async()=>{
   const box=await import('../web/outbox');await box.setSyncSession({userId:'hoist-tech',token:'test-token',apiUrl:'https://backend.test/api/v1'});
   const hoist={id:'hoist-a',hoistNumber:1,name:'Test bay',facility:'hyundai_chery',siteId:'site-a',status:'OPERATIONAL'};

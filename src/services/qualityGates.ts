@@ -1,3 +1,4 @@
+import { EvidenceContext, minimumEvidenceRules, needsCausalPart, technicianHotlineRequired } from './minimumEvidence';
 import { VEHICLE_PHOTO_CATEGORIES, hasVehiclePhoto, evidenceRuleKeysMatch } from './vehiclePhotos';
 import { EvidenceItem, QualityCheckResult, BrandPackRule } from '../types';
 
@@ -86,31 +87,38 @@ export const qualityGates = {
     return { valid: true };
   },
 
-  /** Seven vehicle photos are the minimum required for workshop submission. */
+  /** Enforce the walkaround, brand minimums, active pack rules and causal part. */
   evaluateSubmissionReadiness: (
     resolvedRules: BrandPackRule[],
     evidenceItems: EvidenceItem[],
     brandId?: string,
+    context: EvidenceContext = {},
   ): { isReady: boolean; missingRules: BrandPackRule[]; completedCount: number; mandatoryCount: number } => {
     const mandatoryRules: BrandPackRule[] = VEHICLE_PHOTO_CATEGORIES.filter(category => category.isMandatory).map(category => ({
       id: category.ruleKey, ruleKey: category.ruleKey, name: category.name,
       description: category.description, mediaType: 'image', tier: 1, isMandatory: true,
       namingConvention: '[DealerRONumber]' + category.ruleKey + '.jpg',
     }));
-    // The dedicated Chery checklist adds its mandatory documents, images and video
-    // to the existing walkaround, counting VIN and odometer only once.
-    if (brandId === 'brand_chery' || resolvedRules.some(rule => rule.ruleKey === 'vin_presentation')) {
-      for (const rule of resolvedRules.filter(rule => rule.isMandatory)) {
-        const existing = mandatoryRules.findIndex(item => evidenceRuleKeysMatch(item.ruleKey, rule.ruleKey));
-        if (existing >= 0) mandatoryRules[existing] = rule;
-        else mandatoryRules.push(rule);
-      }
+    const policy = { ...context, brandId: brandId || context.brandId || (resolvedRules.some(rule => rule.ruleKey === 'vin_presentation') ? 'brand_chery' : undefined) };
+    for (const rule of minimumEvidenceRules(resolvedRules, policy).filter(rule => rule.isMandatory)) {
+      const existing = mandatoryRules.findIndex(item => evidenceRuleKeysMatch(item.ruleKey, rule.ruleKey));
+      if (existing >= 0) mandatoryRules[existing] = rule;
+      else mandatoryRules.push(rule);
     }
     const missingRules = mandatoryRules.filter(rule => !evidenceItems.some(item =>
       evidenceRuleKeysMatch(item.ruleKey, rule.ruleKey) &&
       item.mediaType === rule.mediaType && item.qualityStatus !== 'FAILED' &&
       Boolean(item.fileUri || item.storageUrl || item.serverUrl) &&
-      (rule.mediaType !== 'image' || hasVehiclePhoto(item))));
+      (rule.mediaType !== 'image' || hasVehiclePhoto(item)) &&
+      (rule.ruleKey !== 'technical_hotline_pdf' || (
+        (item.mimeType === 'application/pdf' || item.mimeTypeVerified === 'application/pdf') &&
+        (!technicianHotlineRequired(policy) || item.uploadedByRole === 'TECHNICIAN')
+      ))));
+    if (needsCausalPart(policy)) {
+      const causalRule: BrandPackRule = { id: 'causal_part_number', ruleKey: 'causal_part_number', name: 'Causal Part Number', description: 'Enter the causal part number in Concern & Fault.', mediaType: 'document', tier: 1, isMandatory: true, namingConvention: '' };
+      mandatoryRules.push(causalRule);
+      if (!policy.causalPartNumber?.trim()) missingRules.push(causalRule);
+    }
     return {
       isReady: missingRules.length === 0,
       missingRules,

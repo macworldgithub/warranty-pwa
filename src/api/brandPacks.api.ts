@@ -1,3 +1,4 @@
+import { minimumEvidenceRules } from '../services/minimumEvidence';
 import { apiClient } from './client';
 import {
   BrandPack,
@@ -23,7 +24,8 @@ export const brandPacksApi = {
     try {
       const res = await apiClient.post<EvaluatedRulesResponse>('/brand-packs/evaluate-rules', dto);
       if (res && res.resolvedRules && res.resolvedRules.length > 0) {
-        return res;
+        const resolvedRules = minimumEvidenceRules(res.resolvedRules, dto);
+        return { ...res, resolvedRules, mandatoryCount: resolvedRules.filter(rule => rule.isMandatory).length, optionalCount: resolvedRules.filter(rule => !rule.isMandatory).length };
       }
     } catch (e) {
       // Fallback to local rule evaluator
