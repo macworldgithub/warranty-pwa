@@ -57,7 +57,8 @@ function computeSummary(facility?: string): HoistSummary {
 }
 
 function numberedHoists(hoists: Hoist[]): Hoist[] {
-  return hoists.filter(hoist => hoist.isActive !== false && hoist.hoistNumber >= 1 && (hoist.facility === 'southland' || hoist.hoistNumber <= 11))
+  // Workshops are no longer capped at 11 bays (e.g. Cranbourne Hyundai has 16).
+  return hoists.filter(hoist => hoist.isActive !== false && hoist.hoistNumber >= 1)
     .map(hoist => hoist.facility === 'southland' ? hoist : { ...hoist, name: `Hoist ${hoist.hoistNumber}` })
     .sort((a, b) => a.facility.localeCompare(b.facility) || a.hoistNumber - b.hoistNumber || a.facilityName.localeCompare(b.facilityName));
 }

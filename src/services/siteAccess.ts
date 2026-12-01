@@ -6,11 +6,13 @@ export function sessionSiteUser(): User | null {
   catch { return null; }
 }
 
-export function filterSiteRecords<T extends { siteId?: string }>(records: T[], siteId?: string): T[] {
+export function filterSiteRecords<T extends { siteId?: string; siteIds?: string[] }>(records: T[], siteId?: string): T[] {
   const user = sessionSiteUser();
   const assigned = assignedWarrantySiteIds(user);
-  return records.filter(record => (user?.role === 'ADMIN' || (!!record.siteId && assigned.includes(record.siteId))) &&
-    (!siteId || siteId === 'all' || record.siteId === siteId));
+  // A record shared by several sites (e.g. a Southland hoist) belongs to each of them.
+  const sitesOf = (record: T) => [record.siteId, ...(record.siteIds || [])].filter((id): id is string => !!id);
+  return records.filter(record => (user?.role === 'ADMIN' || sitesOf(record).some(id => assigned.includes(id))) &&
+    (!siteId || siteId === 'all' || sitesOf(record).includes(siteId)));
 }
 
 // Cache entries from an earlier permission set must not be reused after a grant

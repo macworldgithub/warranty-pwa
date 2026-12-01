@@ -72,7 +72,7 @@ export const HoistHistoryScreen: React.FC<HoistHistoryScreenProps> = ({
         <View style={styles.headerCenter} pointerEvents="none">
           <Text style={styles.headerTitle}>{hoist.name} History</Text>
           <Text style={styles.headerSubtitle}>
-            {hoist.facilityName} · {hoist.brand} ({hoist.type})
+            {[hoist.facilityName, hoist.brand, hoist.type].filter(part => !!part?.trim()).join(' · ')}
           </Text>
         </View>
       </View>

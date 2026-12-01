@@ -162,7 +162,7 @@ export const HoistInspectionScreen: React.FC<HoistInspectionScreenProps> = ({
         </TouchableOpacity>
         <View style={styles.headerCenter} pointerEvents="none">
           <Text style={styles.headerTitle}>Pre-Shift Safety Check</Text>
-          <Text style={styles.headerSubtitle}>{hoist.name} ({hoist.brand})</Text>
+          <Text style={styles.headerSubtitle}>{hoist.brand?.trim() ? `${hoist.name} (${hoist.brand})` : hoist.name}</Text>
         </View>
         <TouchableOpacity
           onPress={handleQuickPassAll}
@@ -183,9 +183,9 @@ export const HoistInspectionScreen: React.FC<HoistInspectionScreenProps> = ({
             <Text style={styles.infoBayBadgeText}>{hoist.hoistNumber}</Text>
           </View>
           <View style={styles.infoBannerText}>
-            <Text style={styles.infoBannerTitle}>{hoist.name} · {hoist.type}</Text>
+            <Text style={styles.infoBannerTitle}>{hoist.type?.trim() ? `${hoist.name} · ${hoist.type}` : hoist.name}</Text>
             <Text style={styles.infoBannerSub}>
-              {hoist.facilityName} · Rated Capacity: {hoist.capacityKg ? hoist.capacityKg + ' kg' : 'Unrecorded'}
+              {hoist.capacityKg ? `${hoist.facilityName} · Rated Capacity: ${hoist.capacityKg} kg` : hoist.facilityName}
             </Text>
           </View>
         </View>

@@ -53,6 +53,15 @@ it('does not grant service managers a network-wide site picker', () => {
   user.role = 'SERVICE_MANAGER';
   expect(availableWarrantySites([{ id: 'a' }, { id: 'b' }] as any, user).map(x => x.id)).toEqual(['a']);
 });
+it('shows a shared workshop hoist to every sharing site, online or offline', async () => {
+  const shared = { ...hoist('b'), id: 'shared', siteIds: ['b', 'a'], facility: 'cranbourne_multi', hoistNumber: 12 };
+  mocks.records = [hoist('a'), hoist('b'), shared];
+  expect(filterSiteRecords(mocks.records).map(x => x.id)).toEqual(['a', 'shared']);
+  expect(filterSiteRecords(mocks.records, 'a').map(x => x.id)).toEqual(['a', 'shared']);
+  mocks.get.mockRejectedValue(new TypeError('offline'));
+  // Bays past 11 are no longer dropped.
+  expect((await hoistApi.getHoists()).map(x => x.id)).toEqual(['shared', 'a']);
+});
 it('fails closed when signed out or assigned to no sites', () => {
   user = null; expect(filterSiteRecords(mocks.records)).toEqual([]);
   user = { role: 'TECHNICIAN', authorizedSiteIds: [] }; expect(filterSiteRecords(mocks.records)).toEqual([]);
