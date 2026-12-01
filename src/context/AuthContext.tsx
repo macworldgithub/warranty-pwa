@@ -43,7 +43,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 function getInitialSiteId(user: User | null, currentSiteId?: string): string {
-  if (user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER') {
+  if (user?.role === 'ADMIN') {
     return 'all';
   }
 
@@ -211,11 +211,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const me = await authApi.getMe();
       if (me && apiClient.getToken() === refreshingToken) {
+        sessionStorage.setItem('booran-user', JSON.stringify(me));
         setUser(me);
         setActiveSiteId((currentSiteId) => getInitialSiteId(me, currentSiteId));
       }
     } catch (e) {}
   };
+
+  useEffect(() => {
+    if (!token) return;
+    const refresh = () => { if (!document.hidden) void refreshMe(); };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [token]);
 
   return (
     <AuthContext.Provider
@@ -233,7 +247,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendForgotPasswordOtp,
         resetPassword,
         logout,
-        setActiveSiteId,
+        setActiveSiteId: (siteId: string) => {
+          if (user?.role === 'ADMIN' || assignedWarrantySiteIds(user).includes(siteId)) setActiveSiteId(siteId);
+        },
         refreshMe,
       }}
     >

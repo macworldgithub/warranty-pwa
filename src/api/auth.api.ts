@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import {
+  Site,
   User,
   UserRole,
   AuthResponse,
@@ -20,8 +21,9 @@ export interface RegisterTechnicianDto {
 }
 
 export const authApi = {
-  verifyWorkshopPin: async (workshopPin: string): Promise<void> => {
-    await apiClient.post('/auth/verify-workshop-pin', { workshopPin });
+  verifyWorkshopPin: async (workshopPin: string): Promise<Site[]> => {
+    const response = await apiClient.post<{ sites: Site[] }>('/auth/verify-workshop-pin', { workshopPin });
+    return response.sites || [];
   },
 
   login: async (email: string, password?: string): Promise<AuthResponse> => {

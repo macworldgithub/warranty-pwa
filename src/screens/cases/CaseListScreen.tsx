@@ -1,3 +1,4 @@
+import { filterSiteRecords } from '../../services/siteAccess';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -177,7 +178,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
       const mergedWithLocal: WarrantyCase[] = merged.map((c) => {
         if (!c.vin) return c;
         const localInsp = offlineStorage.getVehicleInspection(c.vin);
-        if (!localInsp || !localInsp.evidenceItems || localInsp.evidenceItems.length === 0) {
+        if (!localInsp || localInsp.siteId !== c.siteId || !localInsp.evidenceItems || localInsp.evidenceItems.length === 0) {
           return c;
         }
         const existingKeys = new Set((c.evidenceItems || []).map((e) => e.ruleKey || e.id));
@@ -191,7 +192,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
         };
       });
 
-      setCases(mergedWithLocal);
+      setCases(filterSiteRecords(mergedWithLocal));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Check your connection and try again.');
       // Load offline pending drafts with local evidence items
@@ -199,7 +200,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
       const pendingWithLocal = pending.map((c) => {
         if (!c.vin) return c;
         const localInsp = offlineStorage.getVehicleInspection(c.vin);
-        if (!localInsp || !localInsp.evidenceItems || localInsp.evidenceItems.length === 0) {
+        if (!localInsp || localInsp.siteId !== c.siteId || !localInsp.evidenceItems || localInsp.evidenceItems.length === 0) {
           return c;
         }
         const existingKeys = new Set((c.evidenceItems || []).map((e) => e.ruleKey || e.id));
@@ -211,7 +212,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
           ],
         };
       });
-      setCases(pendingWithLocal);
+      setCases(filterSiteRecords(pendingWithLocal));
     } finally {
       setLoading(false);
       setRefreshing(false);

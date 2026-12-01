@@ -1,3 +1,4 @@
+import { sitePermissionKey } from '../services/siteAccess';
 import { ENV } from '../config/env';
 import { readCache, writeCache } from '../../web/storage';
 
@@ -59,7 +60,7 @@ class ApiClient {
     let cachedUserId = 'current-session';
     try { cachedUserId = JSON.parse(sessionStorage.getItem('booran-user') || 'null')?.id || cachedUserId; } catch {}
     const sessionKey = this.token ? `user:${cachedUserId}` : 'public';
-    const cacheKey = `${sessionKey}:${url}`;
+    const cacheKey = `${sessionKey}:${sitePermissionKey()}:${url}`;
     const cacheable = !options.method || options.method === 'GET';
 
     try {

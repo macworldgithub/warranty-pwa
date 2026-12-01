@@ -1,5 +1,5 @@
 import { HoistAssignmentPanel } from './HoistAssignmentPanel';
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -135,27 +135,30 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
   const [logFilter, setLogFilter] = useState<'ALL' | 'PASS' | 'FAULT' | 'TAGGED'>('ALL');
   const [selectedLogDetail, setSelectedLogDetail] = useState<HoistInspection | null>(null);
 
+  const loadSequence = useRef(0);
+  const scopedSiteId = activeSiteId && activeSiteId !== 'all' ? activeSiteId : undefined;
   const loadData = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     try {
-      setLoading(true);
+      setLoading(true); setHoists([]); setInspections([]); setSummary(null);
       const [hoistsData, summaryData, inspectionsData] = await Promise.all([
-        hoistApi.getHoists(selectedFacility === 'all' ? undefined : selectedFacility),
-        hoistApi.getSummary(selectedFacility === 'all' ? undefined : selectedFacility),
+        hoistApi.getHoists(selectedFacility === 'all' ? undefined : selectedFacility, scopedSiteId),
+        hoistApi.getSummary(selectedFacility === 'all' ? undefined : selectedFacility, scopedSiteId),
         hoistApi.getInspections({
           facility: selectedFacility === 'all' ? undefined : selectedFacility,
-          limit: 50,
+          limit: 50, siteId: scopedSiteId,
         }),
       ]);
+      if (sequence !== loadSequence.current) return;
       setHoists(hoistsData || []);
       setSummary(summaryData || null);
       setInspections(inspectionsData || []);
     } catch (err) {
       console.error('Failed to load hoists data:', err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (sequence === loadSequence.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [selectedFacility]);
+  }, [selectedFacility, scopedSiteId]);
 
   useEffect(() => {
     loadData();

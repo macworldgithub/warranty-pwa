@@ -57,7 +57,22 @@ export async function saveMedia(blob: Blob): Promise<string> {
   urls.set(uri, uri);
   return uri;
 }
-export function resolveMedia(uri: string) { return urls.get(uri) || uri; }
+export function resolveMedia(uri: string) {
+  const local = urls.get(uri);
+  if (local) return local;
+  if (!uri || /^(blob:|data:|file:|content:)/.test(uri)) return uri;
+  const base = (import.meta.env.VITE_API_HOST || (typeof localStorage !== 'undefined' ? localStorage.getItem('booran-api-host') : '') || 'https://warranty-evidence.omnisuiteai.com').replace(/\/+$/, '');
+  let resolved = new URL(uri, base + '/');
+  if (resolved.hostname.endsWith('.amazonaws.com') && resolved.pathname.startsWith('/cases/')) {
+    resolved = new URL('/api/v1/media', base);
+    resolved.searchParams.set('url', uri);
+  }
+  if (resolved.origin === new URL(base).origin && (resolved.pathname.startsWith('/uploads/') || resolved.pathname === '/api/v1/media')) {
+    const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('booran-token') : null;
+    if (token) resolved.searchParams.set('access_token', token);
+  }
+  return resolved.toString();
+}
 export async function readMedia(uri: string): Promise<Blob> {
   const stored = await get<Blob>(`media:${uri}`, store);
   if (stored) return stored;

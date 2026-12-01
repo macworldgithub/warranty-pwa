@@ -1,0 +1,59 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({ get: vi.fn(), records: [] as any[] }));
+vi.mock('../src/api/client', () => ({ apiClient: { get: mocks.get } }));
+vi.mock('../web/outbox', () => ({
+  getSyncSession: async () => ({ userId: 'staff', apiUrl: 'https://backend.test' }),
+  getOutboxJobs: async () => [],
+  getLocalRecords: async () => mocks.records,
+  mergePendingRecords: async (_collection: string, records: any[]) => records,
+}));
+import { hoistApi } from '../src/api/hoist.api';
+import { filterSiteRecords, sitePermissionKey } from '../src/services/siteAccess';
+import { availableWarrantySites } from '../src/services/warrantyRooftops';
+
+let user: any;
+const hoist = (siteId: string) => ({ id: siteId, siteId, name: 'Hoist', facility: 'southland', facilityName: 'Workshop', hoistNumber: 1, status: 'OPERATIONAL' });
+beforeEach(() => {
+  user = { id: 'staff', role: 'TECHNICIAN', authorizedSiteIds: ['a'], defaultSiteId: 'old' };
+  vi.stubGlobal('sessionStorage', { getItem: () => JSON.stringify(user) });
+  mocks.get.mockReset(); mocks.records = [hoist('a'), hoist('b')];
+});
+it.each(['TECHNICIAN', 'CLERK', 'SERVICE_ADVISOR', 'SERVICE_MANAGER'])('%s sees assigned sites only, including cached hoists', async role => {
+  user.role = role;
+  expect(filterSiteRecords(mocks.records).map(x => x.siteId)).toEqual(['a']);
+  mocks.get.mockRejectedValue(new TypeError('offline'));
+  expect((await hoistApi.getHoists()).map(x => x.siteId)).toEqual(['a']);
+  expect((await hoistApi.getInspections()).map(x => x.siteId)).toEqual(['a']);
+});
+it('preserves admin access and supports explicit site selection', async () => {
+  user.role = 'ADMIN';
+  expect(filterSiteRecords(mocks.records)).toHaveLength(2);
+  expect(filterSiteRecords(mocks.records, 'b').map(x => x.siteId)).toEqual(['b']);
+  mocks.get.mockResolvedValue(mocks.records);
+  expect((await hoistApi.getHoists(undefined, 'b')).map(x => x.siteId)).toEqual(['b']);
+});
+it('removes revoked sites from cached results and changes the cache permission key', async () => {
+  user.authorizedSiteIds = ['a', 'b'];
+  const before = sitePermissionKey();
+  mocks.get.mockRejectedValue(new TypeError('offline'));
+  expect(await hoistApi.getHoists()).toHaveLength(2);
+  user.authorizedSiteIds = ['b'];
+  expect(sitePermissionKey()).not.toBe(before);
+  expect((await hoistApi.getHoists()).map(x => x.siteId)).toEqual(['b']);
+  await expect(hoistApi.getHoistById('a')).rejects.toThrow('not found');
+});
+it.each([401, 403])('never restores cached hoists or inspection history after an HTTP %s', async statusCode => {
+  mocks.get.mockRejectedValue(Object.assign(new Error('Denied'), { statusCode }));
+  await expect(hoistApi.getHoists()).rejects.toMatchObject({ statusCode });
+  await expect(hoistApi.getSummary()).rejects.toMatchObject({ statusCode });
+  await expect(hoistApi.getInspections()).rejects.toMatchObject({ statusCode });
+  await expect(hoistApi.getHoistById('a')).rejects.toMatchObject({ statusCode });
+});
+it('does not grant service managers a network-wide site picker', () => {
+  user.role = 'SERVICE_MANAGER';
+  expect(availableWarrantySites([{ id: 'a' }, { id: 'b' }] as any, user).map(x => x.id)).toEqual(['a']);
+});
+it('fails closed when signed out or assigned to no sites', () => {
+  user = null; expect(filterSiteRecords(mocks.records)).toEqual([]);
+  user = { role: 'TECHNICIAN', authorizedSiteIds: [] }; expect(filterSiteRecords(mocks.records)).toEqual([]);
+});
