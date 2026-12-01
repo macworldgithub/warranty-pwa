@@ -1,3 +1,4 @@
+import { RegoVinLookup } from '../../components/evidence/RegoVinLookup';
 import { EvidenceAiPanel } from '../../components/evidence/EvidenceAiPanel';
 import React, { useState } from 'react';
 import {
@@ -50,6 +51,7 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
     roNumber,
   } = useCaseWizard();
 
+  const [regoBusy, setRegoBusy] = useState(false);
   const [isScannerModalOpen, setIsScannerModalOpen] = useState(false);
   const [isCapturingPhoto, setIsCapturingPhoto] = useState<string | null>(null);
   const [lastScannedResult, setLastScannedResult] = useState<ScanVinResult | null>(null);
@@ -150,6 +152,12 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
+      <Card title="Registration Lookup">
+        <RegoVinLookup onClear={() => { setVin(''); setVehicleInfo({ make: '', model: '', year: null }); }} disabled={isVinDecoding} resetKey={vin} onBusyChange={setRegoBusy} onFound={vehicle => {
+          setVin(vehicle.vin || ''); setVehicleInfo({ make: vehicle.make, model: vehicle.model, year: vehicle.year ?? null, ...(vehicle.powertrain ? { powertrain: vehicle.powertrain } : {}) });
+        }} />
+      </Card>
+
       {/* Step Header */}
       <View style={styles.headerArea}>
         <Text style={styles.sectionTitle}>Vehicle Identification</Text>
@@ -201,7 +209,7 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
               variant="primary"
               size="sm"
               loading={isVinDecoding}
-              disabled={!vin || vin.length < 11}
+              disabled={regoBusy || !vin || vin.length < 11}
               leftIcon={<Icon name="check" size={16} color={colors.textInverse} />}
               onPress={() => decodeVinNow()}
               style={{ flex: 1 }}
@@ -261,6 +269,7 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
           required
           placeholder="e.g. 1C4HJXDG4MW482702"
           value={vin}
+          editable={!regoBusy}
           onChangeText={handleVinChange}
           autoCapitalize="characters"
           maxLength={17}
@@ -455,7 +464,7 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
         <Button
           title="Fault & Concern"
           variant="primary"
-          disabled={!isGatePassed}
+          disabled={!isGatePassed || regoBusy}
           onPress={onNext}
           rightIcon={<Icon name="chevron-right" size={18} color={colors.textInverse} />}
           style={{ flex: 2 }}

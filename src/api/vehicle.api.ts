@@ -5,7 +5,7 @@ export const vehicleApi = {
   decodeVin: async (vin: string): Promise<DecodeVinResponse> => {
     return apiClient.post<DecodeVinResponse>('/vehicle/decode-vin', { vin });
   },
-  decodeRego: async (rego: string, state: RegistrationState): Promise<DecodeRegoResponse> => {
-    return apiClient.post<DecodeRegoResponse>('/vehicle/decode-rego', { rego, state });
+  decodeRego: async (rego: string, state: RegistrationState, signal?: AbortSignal): Promise<DecodeRegoResponse> => {
+    return apiClient.request<DecodeRegoResponse>('/vehicle/decode-rego', { method: 'POST', body: JSON.stringify({ rego: rego.replace(/[ -]/g, '').toUpperCase(), state }), signal, timeoutMs: 12000 });
   },
 };

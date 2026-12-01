@@ -333,8 +333,8 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }) => {
     setState(prev => ({
       ...prev,
-      ...(info.make ? { make: info.make } : {}),
-      ...(info.model ? { model: info.model } : {}),
+      ...(info.make !== undefined ? { make: info.make } : {}),
+      ...(info.model !== undefined ? { model: info.model } : {}),
       ...(info.year !== undefined ? { year: info.year } : {}),
       ...(info.powertrain ? { powertrain: info.powertrain } : {}),
     }));

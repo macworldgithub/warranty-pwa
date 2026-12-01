@@ -34,7 +34,7 @@ class ApiClient {
 
   public async request<T = any>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit & { timeoutMs?: number } = {}
   ): Promise<T> {
     const url = endpoint.startsWith('http')
       ? endpoint
@@ -51,7 +51,11 @@ class ApiClient {
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), ENV.TIMEOUT_MS);
+    const timeoutMs = options.timeoutMs ?? ENV.TIMEOUT_MS;
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const abortFromCaller = () => controller.abort();
+    if (options.signal?.aborted) abortFromCaller();
+    else options.signal?.addEventListener('abort', abortFromCaller, { once: true });
     let cachedUserId = 'current-session';
     try { cachedUserId = JSON.parse(sessionStorage.getItem('booran-user') || 'null')?.id || cachedUserId; } catch {}
     const sessionKey = this.token ? `user:${cachedUserId}` : 'public';
@@ -64,8 +68,6 @@ class ApiClient {
         headers,
         signal: controller.signal,
       });
-
-      clearTimeout(timeoutId);
 
       const contentType = response.headers.get('content-type');
       if (!response.ok) this.handleUnauthorized(response, headers.Authorization);
@@ -98,10 +100,14 @@ class ApiClient {
         const cached = await readCache<T>(cacheKey);
         if (cached !== undefined) return cached;
       }
+      if (options.signal?.aborted) throw error;
       if (error.name === 'AbortError') {
-        throw new Error(`Request timed out after ${ENV.TIMEOUT_MS / 1000}s. Check connection to ${ENV.BASE_URL}`);
+        throw new Error(endpoint === '/vehicle/decode-rego' ? 'Vehicle lookup timed out. Please retry, or enter the VIN manually.' : `Request timed out after ${timeoutMs / 1000}s. Check connection to ${ENV.BASE_URL}`);
       }
       throw error;
+    } finally {
+      clearTimeout(timeoutId);
+      options.signal?.removeEventListener('abort', abortFromCaller);
     }
   }
 

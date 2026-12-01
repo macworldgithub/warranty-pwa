@@ -302,10 +302,10 @@ export function QuickVehicleInspectionScreen({
                   : result.model,
             });
           })
-          .catch(() => {
+          .catch((lookupFailure: unknown) => {
             if (decodeRequest.current === request && mode === "Rego") {
               setLookupError(
-                "Unable to look up this registration. Retry, or take photos and enter the vehicle details manually.",
+                `Unable to look up this registration. ${lookupFailure instanceof Error ? lookupFailure.message : "Please check the registration and state."} Retry, or take photos and enter the vehicle details manually.`,
               );
             }
           })
