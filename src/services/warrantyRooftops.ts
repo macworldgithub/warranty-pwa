@@ -1,4 +1,12 @@
 import type { Site, User } from '../types';
+import { HOIST_WORKSHOPS } from '../types/hoist.types';
+
+/** Hoist workshops for the rooftops a user is registered to; admins get every workshop. */
+export function workshopsForUser(user: User | null) {
+  if (user?.role === 'ADMIN') return HOIST_WORKSHOPS;
+  const assigned = assignedWarrantySiteIds(user);
+  return HOIST_WORKSHOPS.filter(workshop => workshop.siteIds.some(siteId => assigned.includes(siteId)));
+}
 
 export function assignedWarrantySiteIds(user: User | null): string[] {
   const assigned = user?.authorizedSiteIds?.filter(Boolean) ?? [];

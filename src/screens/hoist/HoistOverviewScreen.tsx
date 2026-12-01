@@ -40,6 +40,7 @@ import { BottomNavBar } from '../../components/common/BottomNavBar';
 import { useAuth } from '../../context/AuthContext';
 import { hoistApi } from '../../api/hoist.api';
 import { sitesApi } from '../../api/sites.api';
+import { workshopsForUser } from '../../services/warrantyRooftops';
 import {
   Hoist,
   HoistFacility,
@@ -93,12 +94,19 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
   // Active top navigation tab (Bays / Compliance / Logs)
   const [activeTab, setActiveTab] = useState<HoistViewMode>('bays');
 
-  // Determine user's assigned facility default
-  // Open on the workshop of the user's current site; otherwise fall back to any saved preference.
+  // Only offer the workshops of the rooftops this user is registered to; admins see every workshop.
+  const workshops = useMemo(() => workshopsForUser(user), [user]);
+  // "All" is only useful when there is more than one workshop to combine.
+  const facilityTabs = useMemo(
+    () => (workshops.length > 1 ? [{ id: 'all' as HoistFacility, label: 'All' }, ...workshops] : workshops),
+    [workshops],
+  );
+
+  // Open on the workshop of the user's current site, then a saved preference, then their only/first workshop.
   const currentSite = activeSiteId || user?.defaultSiteId;
-  const siteWorkshop = HOIST_WORKSHOPS.find(workshop => !!currentSite && workshop.siteIds.includes(currentSite))?.id;
-  const savedWorkshop = HOIST_WORKSHOPS.find(workshop => workshop.id === String(user?.workshopFacility))?.id;
-  const defaultFacility: HoistFacility = siteWorkshop || savedWorkshop || 'all';
+  const siteWorkshop = workshops.find(workshop => !!currentSite && workshop.siteIds.includes(currentSite))?.id;
+  const savedWorkshop = workshops.find(workshop => workshop.id === String(user?.workshopFacility))?.id;
+  const defaultFacility: HoistFacility = siteWorkshop || savedWorkshop || (workshops.length === 1 ? workshops[0].id : 'all');
 
   const [selectedFacility, setSelectedFacility] = useState<HoistFacility>(defaultFacility);
   const [hoists, setHoists] = useState<Hoist[]>([]);
@@ -350,7 +358,7 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
 
       {/* ── FACILITY FILTER TABS ─────────────────────────────────────────── */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.facilityTabsBar} contentContainerStyle={styles.facilityTabs}>
-        {[{ id: 'all' as HoistFacility, label: 'All' }, ...HOIST_WORKSHOPS].map(tab => {
+        {facilityTabs.map(tab => {
           const active = selectedFacility === tab.id;
           const activeStyle = tab.id === 'hyundai_chery' ? styles.facilityTabActiveBlue : tab.id === 'byd_kia' ? styles.facilityTabActiveEmerald : styles.facilityTabActive;
           const activeText = tab.id === 'hyundai_chery' || tab.id === 'byd_kia' ? styles.facilityTabTextActiveLight : styles.facilityTabTextActive;

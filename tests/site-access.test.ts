@@ -9,7 +9,7 @@ vi.mock('../web/outbox', () => ({
 }));
 import { hoistApi } from '../src/api/hoist.api';
 import { filterSiteRecords, sitePermissionKey } from '../src/services/siteAccess';
-import { availableWarrantySites } from '../src/services/warrantyRooftops';
+import { availableWarrantySites, workshopsForUser } from '../src/services/warrantyRooftops';
 
 let user: any;
 const hoist = (siteId: string) => ({ id: siteId, siteId, name: 'Hoist', facility: 'southland', facilityName: 'Workshop', hoistNumber: 1, status: 'OPERATIONAL' });
@@ -61,6 +61,14 @@ it('shows a shared workshop hoist to every sharing site, online or offline', asy
   mocks.get.mockRejectedValue(new TypeError('offline'));
   // Bays past 11 are no longer dropped.
   expect((await hoistApi.getHoists()).map(x => x.id)).toEqual(['shared', 'a']);
+});
+it('offers hoist workshop tabs only for the rooftops a user is registered to', () => {
+  const ids = (u: any) => workshopsForUser(u).map(w => w.id);
+  expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: ['site_southland_kia'] })).toEqual(['southland']);
+  expect(ids({ role: 'CLERK', authorizedSiteIds: ['site_cranbourne_mg', 'site_dandenong_nissan'] })).toEqual(['cranbourne_multi', 'dandenong_nissan']);
+  expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: [], defaultSiteId: 'site_dandenong_gwm' })).toEqual(['dandenong_gwm']);
+  expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: [] })).toEqual([]);
+  expect(ids({ role: 'ADMIN', authorizedSiteIds: [] })).toHaveLength(8);
 });
 it('fails closed when signed out or assigned to no sites', () => {
   user = null; expect(filterSiteRecords(mocks.records)).toEqual([]);
