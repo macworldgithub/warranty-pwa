@@ -6,7 +6,13 @@ const VIN_CHARSET = 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789';
 const VIN_TOKEN = /^[A-HJ-NPR-Z0-9]{17}$/;
 // Several image sizes and page layouts each misread different characters on stamped
 // plates; a per-position vote across them recovers the VIN far more reliably than one pass.
-const VIN_WIDTHS = [1200, 1500, 1800];
+const VIN_WIDTHS = [1500, 1200, 1800];
+
+interface Crop { x: number; y: number; width: number; height: number }
+const FULL_FRAME: Crop = { x: 0, y: 0, width: 1, height: 1 };
+// Live camera shots usually have the plate in the middle with other surfaces around it; a
+// centre crop keeps those surfaces from skewing contrast and shrinking the characters.
+const CENTRE_BAND: Crop = { x: 0.05, y: 0.25, width: 0.9, height: 0.5 };
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -23,17 +29,19 @@ function loadImage(src: string): Promise<HTMLImageElement> {
  * and rotated level. Stamped/embossed plates are usually light characters on a dark plate,
  * so the image is inverted when the background is dark.
  */
-async function preprocessVin(image: HTMLImageElement, targetWidth: number): Promise<string> {
-  const scale = Math.min(4, targetWidth / Math.max(image.naturalWidth, 1));
-  const width = Math.max(1, Math.round(image.naturalWidth * scale));
-  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+async function preprocessVin(image: HTMLImageElement, targetWidth: number, crop: Crop = FULL_FRAME): Promise<string> {
+  const sx = Math.round(image.naturalWidth * crop.x), sy = Math.round(image.naturalHeight * crop.y);
+  const sw = Math.max(1, Math.round(image.naturalWidth * crop.width)), sh = Math.max(1, Math.round(image.naturalHeight * crop.height));
+  const scale = Math.min(4, targetWidth / sw);
+  const width = Math.max(1, Math.round(sw * scale));
+  const height = Math.max(1, Math.round(sh * scale));
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return image.src;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(image, 0, 0, width, height);
+  ctx.drawImage(image, sx, sy, sw, sh, 0, 0, width, height);
 
   const frame = ctx.getImageData(0, 0, width, height);
   const px = frame.data;
@@ -193,16 +201,13 @@ async function recognizeVin(worker: any, src: string): Promise<string | undefine
   const { PSM } = await import('tesseract.js');
   const image = await loadImage(src);
   const candidates: VinCandidate[] = [];
-  const texts: string[] = [];
   try {
-    for (const width of [1500, ...VIN_WIDTHS.filter(w => w !== 1500)]) {
-      const prepared = await preprocessVin(image, width);
+    for (const [crop, width] of [FULL_FRAME, CENTRE_BAND].flatMap(c => VIN_WIDTHS.map(w => [c, w] as const))) {
+      const prepared = await preprocessVin(image, width, crop);
       for (const psm of [PSM.AUTO, PSM.SINGLE_BLOCK]) {
         await worker.setParameters({ tessedit_char_whitelist: VIN_CHARSET, tessedit_pageseg_mode: psm });
         const { data } = await worker.recognize(prepared, {}, { text: true, blocks: true });
-        const text = data.text?.trim();
-        if (!text) continue;
-        texts.push(text);
+        if (!data.text?.trim()) continue;
         const words = (data.blocks || []).flatMap((b: any) => b.paragraphs || []).flatMap((p: any) => p.lines || []).flatMap((l: any) => l.words || []);
         for (const word of words) {
           const token = String(word.text || '').toUpperCase();
@@ -214,7 +219,11 @@ async function recognizeVin(worker: any, src: string): Promise<string | undefine
     // The worker is shared with odometer reads, so restore the defaults.
     await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: PSM.AUTO });
   }
-  return voteVin(candidates) ?? texts.sort((a, b) => b.length - a.length)[0];
+  // A wrong VIN is worse than none: only trust the vote when several readings back it and
+  // it starts with a real manufacturer code. Otherwise return nothing so the caller falls
+  // back to the AI reader or manual entry instead of accepting a near-miss.
+  const vin = candidates.length >= 2 ? voteVin(candidates) : undefined;
+  return vin && KNOWN_WMIS.has(vin.slice(0, 3)) ? vin : undefined;
 }
 
 export async function recognizeEvidence(uri: string, ruleKey: string): Promise<string | undefined> {

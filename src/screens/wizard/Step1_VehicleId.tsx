@@ -108,11 +108,15 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
   const handleDirectCameraCapture = async (
     ruleKey: string,
     ruleName: string,
-    fromGallery: boolean = false
+    fromGallery: boolean = false,
+    // A frame already captured elsewhere (e.g. the scanner's capture button).
+    captured?: { fileUri: string; fileSize?: number }
   ) => {
     setIsCapturingPhoto(ruleKey);
     try {
-      const res = fromGallery
+      const res = captured
+        ? { success: true, fileUri: captured.fileUri, fileSize: captured.fileSize, mimeType: 'image/jpeg' }
+        : fromGallery
         ? await cameraService.pickFromGallery(false)
         : await cameraService.capturePhoto(ruleKey);
 
@@ -334,6 +338,10 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
           barcodeFormats={['code-39', 'code-128', 'pdf-417', 'qr']}
           onClose={() => setIsScannerModalOpen(false)}
           onScanSuccess={handleVinBarcodeScanned}
+          captureLabel="Capture VIN Photo"
+          onCapturePhoto={(fileUri, fileSize) =>
+            handleDirectCameraCapture('vin_photo', 'VIN Plate / Windscreen Barcode', false, { fileUri, fileSize })
+          }
         />
 
         {/* VIN String Input Field */}
