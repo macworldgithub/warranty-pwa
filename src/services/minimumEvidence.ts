@@ -53,13 +53,14 @@ export function minimumEvidenceRules(rules: EvidenceRule[], context: EvidenceCon
         : 'Attach the Technical Hotline PDF. A PDF scan from the physical repair order is accepted.');
     requireRule(chery ? 'failure_images' : 'fault_closeup', 'Defect Photos', 'image', 'Clear photos showing the visual defect on the vehicle.', visual);
     requireRule(chery ? 'fault_video' : 'video_before', 'Operational Defect Video', 'video', 'Record the operational defect clearly, including audio where relevant.', operational);
-    // Existing templates may contain these conditional items. Apply the concern
-    // selection consistently instead of requiring video for every Chery case.
-    for (const rule of resolved) {
-      if (['fault_video', 'video_before', 'noise_video'].includes(rule.ruleKey)) rule.isMandatory = operational;
-      if (['fault_closeup', 'fault_location', 'failure_images', 'failure_location_images', 'failure_extent_images'].includes(rule.ruleKey)) rule.isMandatory = visual;
-    }
     if (chery) requireRule('part_barcode', 'Part Identifier Stamp / Label', 'image', 'Capture the part identifier stamp, label or barcode clearly, even when no part replacement is needed.');
+  }
+  // Existing templates or custom brand pack rules may contain operational video or visual defect items.
+  // Apply the selected concern type consistently so Visual-only cases do not require video uploads.
+  for (const rule of resolved) {
+    if (['fault_video', 'video_before', 'noise_video'].includes(rule.ruleKey)) rule.isMandatory = operational;
+    else if (rule.mediaType === 'video' && !operational) rule.isMandatory = false;
+    if (['fault_closeup', 'fault_location', 'failure_images', 'failure_location_images', 'failure_extent_images'].includes(rule.ruleKey)) rule.isMandatory = visual;
   }
   return resolved;
 }

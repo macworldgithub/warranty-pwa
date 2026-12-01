@@ -56,6 +56,20 @@ describe('Alex minimum evidence policy', () => {
     expect(rules.find(rule => rule.ruleKey === 'part_barcode')?.isMandatory).toBe(true);
   });
 
+  it('exempts custom brand-pack audio/video rules when Concern Type is VISUAL', () => {
+    const customPackRules = [
+      { id: 'c1', ruleKey: 'regen_braking_sweep', name: 'Regenerative Braking Deceleration Audio Video', description: '', namingConvention: 'regen.mp4', tier: 2 as const, mediaType: 'video' as const, isMandatory: true },
+      { id: 'c2', ruleKey: 'steering_column_knock_audio_video', name: 'Steering Column Knock Audio Video', description: '', namingConvention: 'knock.mp4', tier: 2 as const, mediaType: 'video' as const, isMandatory: true },
+    ];
+    const visualRules = minimumEvidenceRules(customPackRules, { brandId: 'brand_chery', submissionType: 'PWA', concernType: 'VISUAL' });
+    expect(visualRules.find(r => r.ruleKey === 'regen_braking_sweep')?.isMandatory).toBe(false);
+    expect(visualRules.find(r => r.ruleKey === 'steering_column_knock_audio_video')?.isMandatory).toBe(false);
+
+    const operationalRules = minimumEvidenceRules(customPackRules, { brandId: 'brand_chery', submissionType: 'PWA', concernType: 'OPERATIONAL' });
+    expect(operationalRules.find(r => r.ruleKey === 'regen_braking_sweep')?.isMandatory).toBe(true);
+    expect(operationalRules.find(r => r.ruleKey === 'steering_column_knock_audio_video')?.isMandatory).toBe(true);
+  });
+
   it.each(['EV', 'ICE', 'Hybrid'])('Kia %s checks who provided the Hotline PDF', powertrain => {
     const { evidence, readiness } = fixture({ brandId: 'brand_kia', powertrain });
     expect(readiness().isReady).toBe(true);
