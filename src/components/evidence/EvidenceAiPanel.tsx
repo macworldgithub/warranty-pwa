@@ -9,7 +9,7 @@ type Values = Record<'quality' | 'view' | 'findings' | 'vin' | 'odometer' | 'not
 export interface EvidenceAiResult { id: string; model: string; original: Values; analyzedAt: string; reviewed?: Values }
 const labels: Record<keyof Values, string> = { quality: 'Photo quality', view: 'Evidence view', findings: 'Possible visible defects', vin: 'VIN', odometer: 'Odometer', notes: 'Notes' };
 
-export function EvidenceAiPanel({ evidence, uri, onSave, onApplyOdometer }: { onApplyOdometer?: (value: string) => void; evidence: EvidenceItem; uri: string; onSave: (item: Partial<EvidenceItem> & { ruleKey: string }) => void }) {
+export function EvidenceAiPanel({ evidence, uri, onSave, onApplyOdometer, onApplyVin }: { onApplyOdometer?: (value: string) => void; onApplyVin?: (value: string) => void; evidence: EvidenceItem; uri: string; onSave: (item: Partial<EvidenceItem> & { ruleKey: string }) => void }) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [result, setResult] = useState<EvidenceAiResult | undefined>(evidence.aiAnalysis);
@@ -56,6 +56,7 @@ export function EvidenceAiPanel({ evidence, uri, onSave, onApplyOdometer }: { on
         <Text>{labels[field]}</Text>
         <TextInput accessibilityLabel={labels[field]} value={values[field]} editable={!busy} multiline onChangeText={text => setValues(current => current ? { ...current, [field]: text } : current)} style={{ borderWidth: 1, borderColor: '#cbd5e1', padding: 8, borderRadius: 8, color: '#0f172a' }} />
       </View>)}
+      {onApplyVin && <Button title="Use this VIN" onPress={() => onApplyVin(values.vin)} disabled={busy || !values.vin.trim()} />}
       {onApplyOdometer && <Button title="Use this odometer reading" onPress={() => onApplyOdometer(values.odometer)} disabled={busy || !values.odometer.trim()} />}
       <Button title="Save reviewed AI results" onPress={saveReview} disabled={busy} />
       <Text>Original AI result</Text>

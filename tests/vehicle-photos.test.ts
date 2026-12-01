@@ -9,7 +9,7 @@ for (const [client, gates] of [['PWA', qualityGates]] as const) {
   describe(client + ' vehicle photo gates', () => {
     it('requires seven walkaround categories plus Odometer Out', () => {
       expect(gates.evaluateSubmissionReadiness([], [])).toMatchObject({ isReady: false, mandatoryCount: 8, completedCount: 0 });
-      expect(required.map(photo => photo.name)).toEqual(['FRONT', 'REAR', 'ODOMETER IN', 'VIN PLATE', 'ENGINE BAY', 'LEFT SIDE', 'RIGHT SIDE']);
+      expect(required.map(photo => photo.name)).toEqual(['FRONT', 'ENGINE', 'LEFT SIDE', 'REAR', 'RIGHT SIDE', 'VIN PLATE', 'ODOMETER & CLUSTER']);
     });
     it.each(required)('blocks submission if $name is missing', photo => {
       const readiness = gates.evaluateSubmissionReadiness([], uploaded.filter(item => item.ruleKey !== photo.ruleKey));

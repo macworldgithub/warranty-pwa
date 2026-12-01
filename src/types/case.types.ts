@@ -103,6 +103,12 @@ export interface ChecklistSummary {
   isReadyForSubmission: boolean;
 }
 
+export interface TechnicianNotesThreeCs {
+  concern?: string;
+  cause?: string;
+  correction?: string;
+}
+
 export interface WarrantyCase {
   _id?: string;
   id: string;
@@ -141,6 +147,7 @@ export interface WarrantyCase {
   flagHistory: FlagItem[];
   checklistSummary?: ChecklistSummary;
   clerkNotes?: string;
+  technicianNotes?: TechnicianNotesThreeCs;
   createdAt: string;
   updatedAt: string;
   submittedAt?: string;
@@ -177,6 +184,7 @@ export interface CreateWarrantyCaseDto {
   technicianName?: string;
   evidenceItems?: EvidenceItem[];
   voiceNotes?: VoiceNote[];
+  technicianNotes?: TechnicianNotesThreeCs;
 }
 
 export interface InfoAgentVehicleMetadata {

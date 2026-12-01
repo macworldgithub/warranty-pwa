@@ -1,5 +1,7 @@
 import { RegoVinLookup } from '../../components/evidence/RegoVinLookup';
-import { EvidenceAiPanel } from '../../components/evidence/EvidenceAiPanel';
+import { EvidenceAiPanel, type EvidenceAiResult } from '../../components/evidence/EvidenceAiPanel';
+import { apiClient } from '../../api/client';
+import { appendMedia } from '../../../web/storage';
 import React, { useState } from 'react';
 import {
   View,
@@ -52,6 +54,8 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
   } = useCaseWizard();
 
   const [regoBusy, setRegoBusy] = useState(false);
+  const [vinAiBusy, setVinAiBusy] = useState(false);
+  const [vinAiMessage, setVinAiMessage] = useState('');
   const [isScannerModalOpen, setIsScannerModalOpen] = useState(false);
   const [isCapturingPhoto, setIsCapturingPhoto] = useState<string | null>(null);
   const [lastScannedResult, setLastScannedResult] = useState<ScanVinResult | null>(null);
@@ -125,10 +129,49 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
           capturedAt: new Date().toISOString(),
         });
 
-        // If OCR text was detected on photo, auto-extract
-        if (ruleKey === 'vin_photo' && ocrText && !vin) {
-          const extracted = ocrService.extractVin(ocrText);
-          if (extracted.isValidLength && extracted.isValidCharacters) { setVin(extracted.vin); decodeVinNow(extracted.vin); }
+        // If OCR text was detected on photo, auto-extract; otherwise ask built-in AI to read VIN plate
+        if (ruleKey === 'vin_photo') {
+          const extracted = ocrText ? ocrService.extractVin(ocrText) : null;
+          if (extracted?.isValidLength && extracted.isValidCharacters) {
+            setVin(extracted.vin);
+            setVinAiMessage('VIN extracted from VIN plate photo; decoding vehicle details…');
+            void decodeVinNow(extracted.vin);
+          } else {
+            setVinAiBusy(true);
+            setVinAiMessage('Reading VIN from VIN plate photo with AI…');
+            try {
+              const form = new FormData();
+              await appendMedia(form, 'file', {
+                uri: res.fileUri,
+                type: res.mimeType || 'image/jpeg',
+                name: 'vin_plate.jpg',
+              } as any);
+              form.append('ruleKey', 'vin_photo');
+              const aiResult = await apiClient.uploadFormData<EvidenceAiResult>('/evidence-ai/analyze', form, undefined, 60000);
+              const aiVin = normalizeVIN(aiResult?.original?.vin || '');
+              saveEvidenceItem({
+                ruleKey,
+                ruleName,
+                fileUri: res.fileUri,
+                fileSize: res.fileSize || 1850000,
+                ocrExtractedText: aiVin || ocrText,
+                aiAnalysisId: aiResult.id,
+                aiAnalysis: aiResult,
+                capturedAt: new Date().toISOString(),
+              });
+              if (isValidVIN(aiVin)) {
+                setVin(aiVin);
+                setVinAiMessage(`VIN ${aiVin} read from VIN plate photo. Populating Year, Make & Model…`);
+                void decodeVinNow(aiVin);
+              } else {
+                setVinAiMessage('Could not read a full 17-character VIN from the photo. Use Rego lookup above or enter VIN manually.');
+              }
+            } catch {
+              setVinAiMessage('Photo saved. Automatic AI VIN read is unavailable right now — use Rego lookup above or enter VIN manually.');
+            } finally {
+              setVinAiBusy(false);
+            }
+          }
         } else if (ruleKey === 'odometer_photo' && ocrText && (odometer === null || odometer === 0)) {
           const num = ocrService.extractOdometer(ocrText).reading;
           if (!isNaN(num) && num > 0) {
@@ -196,13 +239,22 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
               title={hasVinPhoto ? 'Retake Photo' : 'Photo VIN '}
               variant={hasVinPhoto ? 'outline' : 'secondary'}
               size="sm"
-              loading={isCapturingPhoto === 'vin_photo'}
+              loading={isCapturingPhoto === 'vin_photo' || vinAiBusy}
               leftIcon={<Icon name="camera" size={16} color={colors.textPrimary} />}
               onPress={() =>
                 handleDirectCameraCapture('vin_photo', 'VIN Plate / Windscreen Barcode')
               }
               style={{ flex: 1 }}
             />
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() =>
+                handleDirectCameraCapture('vin_photo', 'VIN Plate / Windscreen Barcode', true)
+              }
+              style={styles.galleryIconBtn}
+            >
+              <Icon name="upload" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
 
             <Button
               title="Decode"
@@ -244,6 +296,27 @@ export const Step1_VehicleId: React.FC<Step1Props> = ({ onNext, onPrev }) => {
         )}
 
         {/* Scanned Confirmation Banner */}
+        {!!vinAiMessage && (
+          <Text style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>{vinAiMessage}</Text>
+        )}
+        {hasVinPhoto && vinEvidence?.fileUri && (
+          <EvidenceAiPanel
+            key={vinEvidence.fileUri}
+            evidence={vinEvidence}
+            uri={vinEvidence.fileUri}
+            onSave={saveEvidenceItem}
+            onApplyVin={text => {
+              const normalized = normalizeVIN(text);
+              if (!isValidVIN(normalized)) {
+                Alert.alert('Check VIN', 'Enter or confirm a 17-character VIN before applying.');
+                return;
+              }
+              setVin(normalized);
+              setVinAiMessage(`Applied VIN ${normalized}. Decoding Year, Make & Model…`);
+              void decodeVinNow(normalized);
+            }}
+          />
+        )}
         {lastScannedResult && (
           <View style={styles.scannedConfirmationCard}>
             <View style={styles.scannedHeader}>

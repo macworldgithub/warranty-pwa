@@ -196,7 +196,9 @@ export const Step0_StartTicket: React.FC<Step0Props> = ({ onNext, onCancel }) =>
               <Text style={styles.criteriaInfoText}>
                 {brandId?.toLowerCase().includes('byd')
                   ? 'BYD Attachment A Pack Active (Tier 1 + Fault Annex 2)'
-                  : 'Multi-Brand Standard Pack Active (Tier 1 Baseline)'}
+                  : brandId === 'brand_gwm'
+                    ? 'GWM Warranty Evidence Pack Active'
+                    : 'Multi-Brand Standard Pack Active (Tier 1 Baseline)'}
               </Text>
             </View>
           </>

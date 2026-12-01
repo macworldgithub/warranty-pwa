@@ -13,7 +13,7 @@ export function RegoVinLookup({ onFound, onBusyChange, onClear, resetKey, disabl
   onBusyChange: (busy: boolean) => void;
 }) {
   const [rego, setRego] = useState('');
-  const [state, setState] = useState<RegistrationState | ''>('');
+  const [state, setState] = useState<RegistrationState | ''>('VIC');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);

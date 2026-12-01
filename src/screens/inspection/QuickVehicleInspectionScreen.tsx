@@ -27,7 +27,7 @@ import { ENV, getBaseServerUrl } from "../../config/env";
 import { cameraService } from "../../services/cameraService";
 import { colors } from "../../theme/colors";
 import type { DecodeVinResponse, RegistrationState } from "../../types";
-import { VEHICLE_PHOTO_CATEGORIES } from "../../services/vehiclePhotos";
+import { VEHICLE_INSPECTION_PHOTO_CATEGORIES } from "../../services/vehiclePhotos";
 import { appendMedia, resolveMedia, saveMedia } from "../../../web/storage";
 
 const validVin = /^[A-HJ-NPR-Z0-9]{17}$/;
@@ -150,7 +150,7 @@ export function QuickVehicleInspectionScreen({
   const [identifier, setIdentifier] = useState("");
   const [registrationState, setRegistrationState] = useState<
     RegistrationState | ""
-  >("");
+  >("VIC");
   const [historyVehicle, setHistoryVehicle] = useState<Report>();
   const [historyRevision, setHistoryRevision] = useState(0);
   const enteredVin = mode === "VIN" ? identifier.trim() : "";
@@ -193,7 +193,7 @@ export function QuickVehicleInspectionScreen({
   const lookingUpVehicle = lookupRequested && lookupIdentifier !== lookupKey;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [zoneIndex, setZoneIndex] = useState(0);
-  const zone = VEHICLE_PHOTO_CATEGORIES[zoneIndex];
+  const zone = VEHICLE_INSPECTION_PHOTO_CATEGORIES[zoneIndex];
   const zonePhotos = photos.filter((photo) => photo.ruleKey === zone.ruleKey);
   const capturedZones = new Set(photos.map((photo) => photo.ruleKey)).size;
   const [reports, setReports] = useState<Report[]>([]);
@@ -238,7 +238,7 @@ export function QuickVehicleInspectionScreen({
   const draft = useRef<Report | undefined>(undefined);
   const requestInFlight = useRef(false);
   const decodeRequest = useRef(0);
-  const missing = VEHICLE_PHOTO_CATEGORIES.filter(
+  const missing = VEHICLE_INSPECTION_PHOTO_CATEGORIES.filter(
     (category) =>
       category.isMandatory &&
       !photos.some((photo) => photo.ruleKey === category.ruleKey),
@@ -361,7 +361,7 @@ export function QuickVehicleInspectionScreen({
   };
 
   const capture = async (
-    category: (typeof VEHICLE_PHOTO_CATEGORIES)[number],
+    category: (typeof VEHICLE_INSPECTION_PHOTO_CATEGORIES)[number],
     gallery: boolean,
   ) => {
     if (requestInFlight.current) return;
@@ -588,7 +588,7 @@ export function QuickVehicleInspectionScreen({
       const visiblePhoto = (item: (typeof existingPhotos)[number]) =>
         item.mediaType === "image" &&
         !!item.storageUrl &&
-        VEHICLE_PHOTO_CATEGORIES.some(
+        VEHICLE_INSPECTION_PHOTO_CATEGORIES.some(
           (category) => category.ruleKey === item.ruleKey,
         );
       const evidenceItems = existingPhotos.filter(
@@ -695,7 +695,7 @@ export function QuickVehicleInspectionScreen({
       if (mode !== "VIN") {
         setMode("VIN");
         setIdentifier("");
-        setRegistrationState("");
+        setRegistrationState("VIC");
       }
       setView("entry");
       setError("");
@@ -709,7 +709,7 @@ export function QuickVehicleInspectionScreen({
     } = report.inspection;
     setMode(savedVin ? "VIN" : savedRego ? "Rego" : "RO Number");
     setIdentifier(savedVin || savedRego || savedRo || "");
-    setRegistrationState(report.inspection.regoState || "");
+    setRegistrationState(report.inspection.regoState || "VIC");
     draft.current = report;
     inspectionId.current = report.id;
     setPhotos(
@@ -718,7 +718,7 @@ export function QuickVehicleInspectionScreen({
           !item.ruleKey ||
           !item.storageUrl ||
           item.mediaType !== "image" ||
-          !VEHICLE_PHOTO_CATEGORIES.some(
+          !VEHICLE_INSPECTION_PHOTO_CATEGORIES.some(
             (category) => category.ruleKey === item.ruleKey,
           )
         )
@@ -1008,7 +1008,7 @@ export function QuickVehicleInspectionScreen({
                         setMode(option);
                         setLookupRequest("");
                         setIdentifier("");
-                        setRegistrationState("");
+                        setRegistrationState("VIC");
                         setLookupIdentifier("");
                         setLookupError("");
                         setVehicle(undefined);
@@ -1264,7 +1264,7 @@ export function QuickVehicleInspectionScreen({
                       Guided zone capture
                     </Text>
                     <Text style={{ color: colors.textSecondary }}>
-                      {capturedZones} of {VEHICLE_PHOTO_CATEGORIES.length} zones
+                      {capturedZones} of {VEHICLE_INSPECTION_PHOTO_CATEGORIES.length} zones
                       photographed
                     </Text>
                   </View>
@@ -1274,7 +1274,7 @@ export function QuickVehicleInspectionScreen({
                         styles.progressFill,
                         {
                           width: ((100 * capturedZones) /
-                            VEHICLE_PHOTO_CATEGORIES.length +
+                            VEHICLE_INSPECTION_PHOTO_CATEGORIES.length +
                             "%") as `${number}%`,
                         },
                       ]}
@@ -1284,7 +1284,7 @@ export function QuickVehicleInspectionScreen({
                     horizontal
                     contentContainerStyle={styles.zoneTabs}
                   >
-                    {VEHICLE_PHOTO_CATEGORIES.map((category, index) => (
+                    {VEHICLE_INSPECTION_PHOTO_CATEGORIES.map((category, index) => (
                       <TouchableOpacity
                         key={category.ruleKey}
                         accessibilityRole="tab"
@@ -1335,7 +1335,7 @@ export function QuickVehicleInspectionScreen({
                       style={{ fontWeight: "700", color: colors.textPrimary }}
                     >
                       {zone.name} · Zone {zoneIndex + 1} of{" "}
-                      {VEHICLE_PHOTO_CATEGORIES.length}
+                      {VEHICLE_INSPECTION_PHOTO_CATEGORIES.length}
                     </Text>
                     <Text style={{ color: colors.textSecondary }}>
                       {zone.description}

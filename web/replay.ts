@@ -13,7 +13,7 @@ export interface ReplayApi {
   addVoiceNotes(id: string, notes: any[]): Promise<any>;
 }
 export function caseFields(item: Partial<WarrantyCase>): Partial<CreateWarrantyCaseDto> {
-  const keys = ['idempotencyKey', 'siteId', 'siteName', 'brandId', 'brandName', 'brandPackId', 'brandPackVersion', 'roNumber', 'claimNumber', 'submissionType', 'concernType', 'causalPartNumber', 'vin', 'odometer', 'make', 'model', 'year', 'powertrain', 'concernTitle', 'faultCategory', 'partReplaced', 'oldPartSerial', 'newPartSerial', 'noiseFault', 'diagnosticsAvailable', 'repairStage', 'technicianId', 'technicianName'];
+  const keys = ['idempotencyKey', 'siteId', 'siteName', 'brandId', 'brandName', 'brandPackId', 'brandPackVersion', 'roNumber', 'claimNumber', 'submissionType', 'concernType', 'causalPartNumber', 'vin', 'odometer', 'make', 'model', 'year', 'powertrain', 'concernTitle', 'technicianNotes', 'faultCategory', 'partReplaced', 'oldPartSerial', 'newPartSerial', 'noiseFault', 'diagnosticsAvailable', 'repairStage', 'technicianId', 'technicianName'];
   return Object.fromEntries(keys.filter(key => item[key] !== undefined).map(key => [key, item[key]]));
 }
 export async function evidenceForm(item: any, roNumber?: string) {

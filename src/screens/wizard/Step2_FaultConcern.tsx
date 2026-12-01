@@ -19,22 +19,13 @@ import { useCaseWizard } from '../../context/CaseWizardContext';
 import { VoiceToTechButton } from '../../components/voice/VoiceToTechButton';
 import { barcodeScannerService } from '../../services/barcodeScanner.service';
 import { needsCausalPart } from '../../services/minimumEvidence';
+import { faultCategoriesForBrand } from '../../services/faultCategories';
 import { RepairStage } from '../../types';
 
 interface Step2Props {
   onNext: () => void;
   onPrev: () => void;
 }
-
-const FAULT_CATEGORIES = [
-  { id: 'oil_leak', label: 'Oil leaks or seepage' },
-  { id: 'ecu_sensor', label: 'ECU or sensor internal faults' },
-  { id: 'software', label: 'Software updates or program refreshes' },
-  { id: 'hv_battery', label: 'Battery and high-voltage (HV) components' },
-  { id: 'charging', label: 'Charging system faults' },
-  { id: 'powertrain_chassis', label: 'Powertrain, chassis or body component faults' },
-  { id: 'general', label: 'General / other (Tier 1 only)' },
-];
 
 const REPAIR_STAGES: RepairStage[] = [
   'Pre-repair only',
@@ -44,7 +35,7 @@ const REPAIR_STAGES: RepairStage[] = [
 
 export const Step2_FaultConcern: React.FC<Step2Props> = ({ onNext, onPrev }) => {
   const {
-    brandId, submissionType, concernType, causalPartNumber,
+    caseId, brandId, submissionType, concernType, causalPartNumber,
     setSubmissionType, setConcernType, setCausalPartNumber,
     concernTitle,
     faultCategory,
@@ -118,6 +109,13 @@ export const Step2_FaultConcern: React.FC<Step2Props> = ({ onNext, onPrev }) => 
     evaluateRules();
   };
 
+  const currentOptions = faultCategoriesForBrand(brandId);
+  // Existing tickets keep their recorded category visible until the user edits it.
+  const isExistingServerCase = caseId && !/^(local_|draft_)/.test(caseId);
+  const categoryOptions = isExistingServerCase && faultCategory && !currentOptions.some(option => option.label === faultCategory)
+    ? [...currentOptions, { id: 'previous_category', label: faultCategory }]
+    : currentOptions;
+  const isValidCategory = categoryOptions.some(option => option.label === faultCategory);
   const isValidConcern = concernTitle.trim().length >= 3 && (!needsCausalPart({ brandId }) || causalPartNumber.trim().length > 0);
 
   return (
@@ -168,9 +166,12 @@ export const Step2_FaultConcern: React.FC<Step2Props> = ({ onNext, onPrev }) => 
 
       {/* Fault Category Tree */}
       <Card title="Fault Category">
+        {!isValidCategory && <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+          Choose a fault category for this brand.
+        </Text>}
 
         <View style={styles.categoryList}>
-          {FAULT_CATEGORIES.map(cat => {
+          {categoryOptions.map(cat => {
             const isSelected = faultCategory === cat.label;
             return (
               <TouchableOpacity
@@ -363,7 +364,7 @@ export const Step2_FaultConcern: React.FC<Step2Props> = ({ onNext, onPrev }) => 
         <Button
           title="Evidence Photos"
           variant="primary"
-          disabled={!isValidConcern || !faultCategory}
+          disabled={!isValidConcern || !isValidCategory}
           onPress={onNext}
           rightIcon={<Icon name="chevron-right" size={18} color={colors.textInverse} />}
           style={{ flex: 2 }}

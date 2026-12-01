@@ -47,6 +47,7 @@ export const Step6_ReviewSubmit: React.FC<Step6Props> = ({
     powertrain,
     submissionType, concernType, causalPartNumber,
     concernTitle,
+    technicianNotes,
     faultCategory,
     resolvedRules,
     evidenceItems,
@@ -204,6 +205,13 @@ export const Step6_ReviewSubmit: React.FC<Step6Props> = ({
         <Text style={styles.concernText}>{submissionType === 'PWA' ? 'PWA / Pre-approval' : 'Warranty Claim'} ? {concernType}</Text>
         {causalPartNumber ? <Text style={styles.concernText}>Causal Part Number: {causalPartNumber}</Text> : null}
         <Text style={styles.concernText}>"{concernTitle}"</Text>
+        {(technicianNotes?.concern || technicianNotes?.cause || technicianNotes?.correction) && (
+          <View style={{ marginTop: 8, gap: 4 }}>
+            {!!technicianNotes?.concern && <Text style={styles.concernText}>Concern: {technicianNotes.concern}</Text>}
+            {!!technicianNotes?.cause && <Text style={styles.concernText}>Cause: {technicianNotes.cause}</Text>}
+            {!!technicianNotes?.correction && <Text style={styles.concernText}>Correction: {technicianNotes.correction}</Text>}
+          </View>
+        )}
         <View style={styles.badgeRow}>
           <Badge label={faultCategory} variant="neutral" size="sm" />
         </View>

@@ -1,5 +1,6 @@
 import { allowsMultipleEvidencePhotos, getEvidenceFileUri, getEvidenceFormat } from '../utils/evidence';
 import { evidenceRuleKeysMatch } from '../services/vehiclePhotos';
+import { faultCategoryAfterBrandChange, isFaultCategoryForBrand } from '../services/faultCategories';
 import { apiClient } from '../api/client';
 import { appendMedia, isLocalMedia, persist, serializeMedia } from '../../web/storage';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
@@ -55,6 +56,7 @@ interface CaseWizardState {
 
   // Step 2 - Fault & Concern
   concernTitle: string;
+  technicianNotes: { concern: string; cause: string; correction: string };
   faultCategory: string;
   partReplaced: boolean;
   oldPartSerial: string;
@@ -106,6 +108,7 @@ interface CaseWizardContextType extends CaseWizardState {
 
   // Step 2 Fault Setters
   setConcernTitle: (title: string) => void;
+  setTechnicianNotes: (notes: Partial<{ concern: string; cause: string; correction: string }>) => void;
   setFaultCategory: (category: string) => void;
   setPartReplaced: (replaced: boolean) => void;
   setOldPartSerial: (serial: string) => void;
@@ -155,6 +158,7 @@ const defaultState: CaseWizardState = {
   concernType: 'VISUAL',
   causalPartNumber: '',
   concernTitle: '',
+  technicianNotes: { concern: '', cause: '', correction: '' },
   faultCategory: 'Battery and high-voltage (HV) components',
   partReplaced: false,
   oldPartSerial: '',
@@ -269,6 +273,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       brandId: brand.id,
       brandName: brand.name,
       make: brand.name,
+      faultCategory: brand.id ? faultCategoryAfterBrandChange(brandId, prev.faultCategory) : prev.faultCategory,
       activeBrandPack: null,
       resolvedRules: [],
       isLoadingRules: Boolean(brand.id),
@@ -367,7 +372,27 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Step 2 Fault Setters
   const setConcernTitle = (title: string) => {
-    setState(prev => ({ ...prev, concernTitle: title }));
+    setState(prev => ({
+      ...prev,
+      concernTitle: title,
+      technicianNotes: {
+        ...prev.technicianNotes,
+        concern: prev.technicianNotes.concern === prev.concernTitle || !prev.technicianNotes.concern
+          ? title
+          : prev.technicianNotes.concern,
+      },
+    }));
+  };
+
+  const setTechnicianNotes = (notes: Partial<{ concern: string; cause: string; correction: string }>) => {
+    setState(prev => {
+      const next = { ...prev.technicianNotes, ...notes };
+      return {
+        ...prev,
+        technicianNotes: next,
+        ...(notes.concern !== undefined && !prev.concernTitle ? { concernTitle: notes.concern } : {}),
+      };
+    });
   };
 
   const setFaultCategory = (category: string) => {
@@ -581,6 +606,11 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       concernType: caseItem.concernType || (caseItem.noiseFault ? 'OPERATIONAL' : 'VISUAL'),
       causalPartNumber: caseItem.causalPartNumber || '',
       concernTitle: caseItem.concernTitle,
+      technicianNotes: {
+        concern: caseItem.technicianNotes?.concern || caseItem.concernTitle || '',
+        cause: caseItem.technicianNotes?.cause || '',
+        correction: caseItem.technicianNotes?.correction || '',
+      },
       faultCategory: caseItem.faultCategory,
       partReplaced: caseItem.partReplaced,
       oldPartSerial: caseItem.oldPartSerial || '',
@@ -631,6 +661,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       concernType: state.concernType,
       causalPartNumber: state.causalPartNumber.trim(),
       concernTitle: state.concernTitle,
+      technicianNotes: state.technicianNotes,
       faultCategory: state.faultCategory,
       partReplaced: state.partReplaced,
       oldPartSerial: state.oldPartSerial,
@@ -652,6 +683,10 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const saveDraft = () => saveSubmissionDraft(undefined, state.evidenceItems, true);
 
   const submitCase = async (): Promise<WarrantyCase> => {
+    const isExistingServerCase = state.caseId && !/^(local_|draft_)/.test(state.caseId);
+    if (!isExistingServerCase && !isFaultCategoryForBrand(state.brandId, state.faultCategory)) {
+      throw new Error('Choose a fault category for this brand before submitting.');
+    }
     const missingPhotos = qualityGates.evaluateSubmissionReadiness(state.resolvedRules, state.evidenceItems, state.brandId, state).missingRules;
     if (missingPhotos.length) throw new Error('Required evidence missing: ' + missingPhotos.map(photo => photo.name).join(', '));
     const missingDefectPhotos = state.resolvedRules.filter(rule => allowsMultipleEvidencePhotos(rule.ruleKey) && rule.isMandatory &&
@@ -705,7 +740,12 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       submissionType: state.submissionType,
       concernType: state.concernType,
       causalPartNumber: state.causalPartNumber.trim(),
-      concernTitle: state.concernTitle || 'Warranty inspection and fault diagnosis',
+      concernTitle: state.concernTitle || state.technicianNotes.concern || 'Warranty inspection and fault diagnosis',
+      technicianNotes: {
+        concern: (state.technicianNotes.concern || state.concernTitle || '').trim(),
+        cause: state.technicianNotes.cause.trim(),
+        correction: state.technicianNotes.correction.trim(),
+      },
       faultCategory: state.faultCategory || 'Oil leaks or seepage',
       partReplaced: Boolean(state.partReplaced),
       oldPartSerial: state.oldPartSerial,
@@ -863,6 +903,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         decodeVinNow,
         setSubmissionType, setConcernType, setCausalPartNumber,
         setConcernTitle,
+        setTechnicianNotes,
         setFaultCategory,
         setPartReplaced,
         setOldPartSerial,
