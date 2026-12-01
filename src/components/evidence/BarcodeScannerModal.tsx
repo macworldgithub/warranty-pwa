@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -31,6 +31,9 @@ interface BarcodeScannerModalProps {
   barcodeFormats?: CodeType[];
   onClose: () => void;
   onScanSuccess: (serial: string, photoUri?: string, fileSize?: number) => void;
+  /** When set, shows a capture button so text (e.g. a stamped VIN plate) can be photographed instead of a barcode. */
+  onCapturePhoto?: (photoUri: string, fileSize?: number) => void;
+  captureLabel?: string;
 }
 
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
@@ -41,7 +44,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   barcodeFormats = ['code-39', 'code-128', 'pdf-417', 'qr', 'data-matrix'],
   onClose,
   onScanSuccess,
+  onCapturePhoto,
+  captureLabel = 'Capture Photo',
 }) => {
+  const cameraRef = useRef<any>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
   const [manualSerial, setManualSerial] = useState('');
   const [validationWarning, setValidationWarning] = useState<string | null>(null);
   const [permissionStatus, setPermissionStatus] = useState<'granted' | 'denied' | 'not-determined'>('not-determined');
@@ -123,6 +130,21 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     onClose();
   };
 
+  const handleCapturePhoto = async () => {
+    if (!onCapturePhoto || isCapturing) return;
+    setIsCapturing(true);
+    try {
+      const photo = await cameraRef.current?.takePhoto();
+      if (!photo?.path) throw new Error('Camera is not ready yet.');
+      onCapturePhoto(photo.path, photo.fileSize);
+      onClose();
+    } catch (err: any) {
+      setValidationWarning(err?.message || 'Could not capture a photo. Try again or enter the VIN below.');
+    } finally {
+      setIsCapturing(false);
+    }
+  };
+
   const handleManualSubmit = () => {
     if (!manualSerial.trim()) return;
     handleScannedResult(manualSerial.trim());
@@ -192,6 +214,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           <View style={styles.scannerBox}>
             {isCameraActive ? (
               <Camera
+                ref={cameraRef}
                 style={StyleSheet.absoluteFill}
                 device={device}
                 isActive={visible}
@@ -236,25 +259,40 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             </View>
 
             <Text style={styles.scannerInstruction}>
-              Align 1D / 2D Barcode within laser guide
+              {onCapturePhoto
+                ? 'Barcode scans automatically. No barcode? Fill the frame with the text and tap capture.'
+                : 'Align 1D / 2D Barcode within laser guide'}
             </Text>
 
-            {/* Quick Test Preset Trigger */}
             <View style={styles.presetButtonsRow}>
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() =>
-                  handleScannedResult(
-                    isNewPart ? 'BYD-1029384-NEW-OEM' : 'BYD-9988112-OLD-DEFECT'
-                  )
-                }
-                style={styles.presetBtn}
-              >
-                <Icon name="sparkles" size={14} color={colors.textPrimary} />
-                <Text style={styles.presetBtnText}>
-                  {isNewPart ? 'Simulate OEM New Part' : 'Simulate Old Defect Part'}
-                </Text>
-              </TouchableOpacity>
+              {onCapturePhoto ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={handleCapturePhoto}
+                  disabled={!isCameraActive || isCapturing}
+                  style={[styles.presetBtn, (!isCameraActive || isCapturing) && { opacity: 0.6 }]}
+                  accessibilityRole="button"
+                >
+                  <Icon name="camera" size={14} color={colors.textPrimary} />
+                  <Text style={styles.presetBtnText}>{isCapturing ? 'Capturing…' : captureLabel}</Text>
+                </TouchableOpacity>
+              ) : (
+                // Quick Test Preset Trigger (part serial scanning only)
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    handleScannedResult(
+                      isNewPart ? 'BYD-1029384-NEW-OEM' : 'BYD-9988112-OLD-DEFECT'
+                    )
+                  }
+                  style={styles.presetBtn}
+                >
+                  <Icon name="sparkles" size={14} color={colors.textPrimary} />
+                  <Text style={styles.presetBtnText}>
+                    {isNewPart ? 'Simulate OEM New Part' : 'Simulate Old Defect Part'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 
