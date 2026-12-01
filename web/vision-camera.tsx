@@ -22,9 +22,19 @@ const CameraView = React.forwardRef(function CameraView({ device, isActive, code
   React.useEffect(() => {
     if (!isActive || !ref.current) return; let controls: any, stopped = false; const video = ref.current;
     const hints = new Map(); hints.set(DecodeHintType.POSSIBLE_FORMATS, (scannerRef.current.codeTypes || []).map((f: string) => formats[f]).filter(f => f !== undefined));
-    const reader = new BrowserMultiFormatReader(hints);
+    // Thin VIN bars (Code 39) need the slower, more thorough decoder pass.
+    hints.set(DecodeHintType.TRY_HARDER, true);
+    // zxing waits 500 ms between attempts by default; retry sooner so a steady aim reads quickly.
+    const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 150 });
     let captured = false;
-    reader.decodeFromConstraints({ video: { facingMode: device?.position === 'front' ? 'user' : { ideal: 'environment' } } }, video, async result => {
+    // Ask for HD: browsers default to ~640x480, too few pixels per bar for VIN barcodes.
+    const videoConstraints: MediaTrackConstraints = {
+      facingMode: device?.position === 'front' ? 'user' : { ideal: 'environment' },
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+      advanced: [{ focusMode: 'continuous' } as any],
+    };
+    reader.decodeFromConstraints({ video: videoConstraints }, video, async result => {
       if (!result || stopped || captured) return;
       captured = true;
       try {
