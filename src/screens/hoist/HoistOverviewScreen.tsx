@@ -94,8 +94,8 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
   // Active top navigation tab (Bays / Compliance / Logs)
   const [activeTab, setActiveTab] = useState<HoistViewMode>('bays');
 
-  // Only offer the workshops of the rooftops this user is registered to; admins see every workshop.
-  const workshops = useMemo(() => workshopsForUser(user), [user]);
+  // Hoist data follows the "Current rooftop" picker, so only that rooftop's workshop(s) are offered.
+  const workshops = useMemo(() => workshopsForUser(user, activeSiteId), [user, activeSiteId]);
   // "All" is only useful when there is more than one workshop to combine.
   const facilityTabs = useMemo(
     () => (workshops.length > 1 ? [{ id: 'all' as HoistFacility, label: 'All' }, ...workshops] : workshops),
@@ -109,6 +109,12 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
   const defaultFacility: HoistFacility = siteWorkshop || savedWorkshop || (workshops.length === 1 ? workshops[0].id : 'all');
 
   const [selectedFacility, setSelectedFacility] = useState<HoistFacility>(defaultFacility);
+  // Switching rooftop can remove the selected workshop's tab; fall back to the new rooftop's default.
+  useEffect(() => {
+    if (selectedFacility !== 'all' && !workshops.some(workshop => workshop.id === selectedFacility)) {
+      setSelectedFacility(defaultFacility);
+    }
+  }, [workshops, selectedFacility, defaultFacility]);
   const [hoists, setHoists] = useState<Hoist[]>([]);
   const [siteNames, setSiteNames] = useState<Record<string, string>>({});
 

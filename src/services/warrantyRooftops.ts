@@ -1,10 +1,17 @@
 import type { Site, User } from '../types';
 import { HOIST_WORKSHOPS } from '../types/hoist.types';
 
-/** Hoist workshops for the rooftops a user is registered to; admins get every workshop. */
-export function workshopsForUser(user: User | null) {
-  if (user?.role === 'ADMIN') return HOIST_WORKSHOPS;
+/**
+ * Hoist workshop tabs. Hoist data follows the "Current rooftop" picker, so with a rooftop selected only
+ * that rooftop's workshop(s) are offered (e.g. any Southland rooftop shows the shared Southland workshop).
+ * Without a rooftop selected: every workshop for admins, the user's registered rooftops otherwise.
+ */
+export function workshopsForUser(user: User | null, activeSiteId?: string | null) {
   const assigned = assignedWarrantySiteIds(user);
+  if (activeSiteId && activeSiteId !== 'all' && (user?.role === 'ADMIN' || assigned.includes(activeSiteId))) {
+    return HOIST_WORKSHOPS.filter(workshop => workshop.siteIds.includes(activeSiteId));
+  }
+  if (user?.role === 'ADMIN') return HOIST_WORKSHOPS;
   return HOIST_WORKSHOPS.filter(workshop => workshop.siteIds.some(siteId => assigned.includes(siteId)));
 }
 

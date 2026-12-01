@@ -70,6 +70,16 @@ it('offers hoist workshop tabs only for the rooftops a user is registered to', (
   expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: [] })).toEqual([]);
   expect(ids({ role: 'ADMIN', authorizedSiteIds: [] })).toHaveLength(8);
 });
+it('limits hoist workshop tabs to the rooftop chosen in the picker', () => {
+  const clerk: any = { role: 'CLERK', authorizedSiteIds: ['site_dandenong_gwm', 'site_southland_kia'] };
+  const ids = (siteId?: string, u: any = clerk) => workshopsForUser(u, siteId).map(w => w.id);
+  expect(ids('site_dandenong_gwm')).toEqual(['dandenong_gwm']);
+  expect(ids('site_southland_kia')).toEqual(['southland']);
+  expect(ids('all')).toEqual(['southland', 'dandenong_gwm']);
+  // An unassigned rooftop never widens access.
+  expect(ids('site_cranbourne_mg')).toEqual(['southland', 'dandenong_gwm']);
+  expect(ids('site_cranbourne_mg', { role: 'ADMIN', authorizedSiteIds: [] })).toEqual(['cranbourne_multi']);
+});
 it('fails closed when signed out or assigned to no sites', () => {
   user = null; expect(filterSiteRecords(mocks.records)).toEqual([]);
   user = { role: 'TECHNICIAN', authorizedSiteIds: [] }; expect(filterSiteRecords(mocks.records)).toEqual([]);
