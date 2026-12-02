@@ -257,7 +257,7 @@ export const LoanVehicleDetailsModal: React.FC<LoanVehicleDetailsModalProps> = (
                   ? agreement.inbound.totalChargesDue
                   : Number((excessKmCharge + fuelCharge + damageCharge + incidentExcess + cleaningFee).toFixed(2));
 
-                const depositHeld = agreement.inbound.securityDepositHeld ?? agreement.securityDepositHeld ?? 500;
+                const depositHeld = agreement.inbound.securityDepositHeld ?? agreement.securityDepositHeld ?? 0;
                 const netDue = agreement.inbound.netAmountDue !== undefined
                   ? agreement.inbound.netAmountDue
                   : Math.max(0, Number((totalSettled - depositHeld).toFixed(2)));
@@ -324,10 +324,12 @@ export const LoanVehicleDetailsModal: React.FC<LoanVehicleDetailsModalProps> = (
                         <Text style={styles.infoLabel}>Total Incurred Charges:</Text>
                         <Text style={styles.infoValBold}>${totalSettled.toFixed(2)}</Text>
                       </View>
-                      <View style={styles.infoRow}>
-                        <Text style={[styles.infoLabel, { color: '#059669' }]}>Less Security Deposit Held:</Text>
-                        <Text style={[styles.infoValBold, { color: '#059669' }]}>-${depositHeld.toFixed(2)}</Text>
-                      </View>
+                      {depositHeld > 0 && (
+                        <View style={styles.infoRow}>
+                          <Text style={[styles.infoLabel, { color: '#059669' }]}>Less Security Deposit Held:</Text>
+                          <Text style={[styles.infoValBold, { color: '#059669' }]}>-${depositHeld.toFixed(2)}</Text>
+                        </View>
+                      )}
                       <View style={[styles.infoRow, { marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#CBD5E1' }]}>
                         {netDue > 0 ? (
                           <>

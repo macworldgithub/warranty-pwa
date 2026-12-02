@@ -60,7 +60,8 @@ export const ReturnLoanerModal: React.FC<ReturnLoanerModalProps> = ({
   const [hasCleaning, setHasCleaning] = useState(false);
   const [cleaningFeeStr, setCleaningFeeStr] = useState('120.00');
 
-  const [depositHeldStr, setDepositHeldStr] = useState(String(agreement.securityDepositHeld ?? 500));
+  // Loaners are issued without a deposit; only older loans that recorded one carry it into settlement.
+  const [depositHeldStr] = useState(String(agreement.securityDepositHeld ?? 0));
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -408,24 +409,6 @@ export const ReturnLoanerModal: React.FC<ReturnLoanerModalProps> = ({
               )}
             </View>
 
-            {/* 4. Security Deposit Held */}
-            <View style={styles.inputGroup}>
-              <View style={styles.labelRow}>
-                <Text style={styles.inputLabel}>Security Deposit / Pre-Auth Held ($)</Text>
-                <Text style={styles.hintText}>Subtracted from return charges</Text>
-              </View>
-              <View style={styles.chargeRow}>
-                <Text style={styles.fieldSubLabel}>Deposit / Bond Amount ($):</Text>
-                <TextInput
-                  style={styles.chargeInput}
-                  keyboardType="numeric"
-                  value={depositHeldStr}
-                  onChangeText={setDepositHeldStr}
-                  placeholder="500.00"
-                />
-              </View>
-            </View>
-
             {/* 5. Complete Check-In Settlement & Live Pricing Card */}
             <View style={styles.calcCard}>
               <View style={styles.calcHeaderRow}>
@@ -491,13 +474,15 @@ export const ReturnLoanerModal: React.FC<ReturnLoanerModalProps> = ({
                 </Text>
               </View>
 
-              {/* Less Security Deposit Held */}
-              <View style={styles.calcRow}>
-                <Text style={[styles.calcLabel, { color: '#059669', fontWeight: '700' }]}>Less Security Deposit Held:</Text>
-                <Text style={[styles.calcVal, { color: '#059669', fontWeight: '700' }]}>
-                  -${depositHeld.toFixed(2)}
-                </Text>
-              </View>
+              {/* Less Security Deposit Held (older loans only) */}
+              {depositHeld > 0 && (
+                <View style={styles.calcRow}>
+                  <Text style={[styles.calcLabel, { color: '#059669', fontWeight: '700' }]}>Less Security Deposit Held:</Text>
+                  <Text style={[styles.calcVal, { color: '#059669', fontWeight: '700' }]}>
+                    -${depositHeld.toFixed(2)}
+                  </Text>
+                </View>
+              )}
 
               {/* Net Result Highlight */}
               {netAmountDue > 0 ? (
@@ -505,7 +490,9 @@ export const ReturnLoanerModal: React.FC<ReturnLoanerModalProps> = ({
                   <View>
                     <Text style={[styles.calcTotalLabel, { color: '#991B1B' }]}>NET AMOUNT TO BE PAID</Text>
                     <Text style={[styles.calcTotalSub, { color: '#B91C1C' }]}>
-                      Charges (${totalSettlementDue.toFixed(2)}) exceed deposit (${depositHeld.toFixed(2)})
+                      {depositHeld > 0
+                        ? `Charges ($${totalSettlementDue.toFixed(2)}) exceed deposit ($${depositHeld.toFixed(2)})`
+                        : 'Collect from borrower'}
                     </Text>
                   </View>
                   <Text style={[styles.calcTotalVal, { color: '#DC2626' }]}>${netAmountDue.toFixed(2)}</Text>
@@ -524,7 +511,7 @@ export const ReturnLoanerModal: React.FC<ReturnLoanerModalProps> = ({
                 <View style={styles.calcRowTotal}>
                   <View>
                     <Text style={styles.calcTotalLabel}>SETTLEMENT BALANCED</Text>
-                    <Text style={styles.calcTotalSub}>Charges equal deposit ($0.00)</Text>
+                    <Text style={styles.calcTotalSub}>{depositHeld > 0 ? 'Charges equal deposit ($0.00)' : 'No charges incurred'}</Text>
                   </View>
                   <Text style={styles.calcTotalVal}>$0.00</Text>
                 </View>
