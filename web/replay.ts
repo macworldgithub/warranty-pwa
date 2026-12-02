@@ -1,4 +1,4 @@
-import { allowsMultipleEvidencePhotos, getEvidenceFormat } from '../src/utils/evidence';
+import { allowsMultipleEvidencePhotos, getEvidenceFormat, isEvidenceOnCase } from '../src/utils/evidence';
 import type { WarrantyCase, CreateWarrantyCaseDto } from '../src/types';
 import type { VehicleZoneInspection } from '../src/services/offlineStorage';
 import { appendMedia, isLocalMedia, serializeMedia } from './storage';
@@ -34,6 +34,9 @@ export async function replayCase(item: WarrantyCase, api: ReplayApi, apiUrl: str
   const requireSession = async () => { if (!(await isCurrent())) throw new Error('Session changed. Sign in to continue synchronization.'); };
   await requireSession();
   const resuming = Boolean(item.submission);
+  // A case created from a local draft starts empty on the server, so evidence
+  // marked uploaded for some other case must be sent again.
+  const caseExistedOnServer = !/^(local_|draft_)/.test(item.idempotencyKey || item.id);
   if (!item.submission) {
     const dto = { ...caseFields(item), voiceNotes: await serializeMedia(item.voiceNotes || []) };
     await requireSession();
@@ -52,14 +55,16 @@ export async function replayCase(item: WarrantyCase, api: ReplayApi, apiUrl: str
   await requireSession();
   if (resuming) await api.updateCase(item.id, caseFields(item));
   for (const evidence of item.evidenceItems || []) {
-    if (evidence.isUploaded) continue;
+    if (isEvidenceOnCase(evidence, item.id, caseExistedOnServer)) continue;
     await requireSession();
     if (isLocalMedia(evidence.fileUri)) {
       await api.uploadEvidenceFile(item.id, await evidenceForm(evidence, item.roNumber));
     } else if (evidence.storageUrl && !isLocalMedia(evidence.storageUrl)) {
-      await api.addEvidence(item.id, { ...evidence, evidenceId: allowsMultipleEvidencePhotos(evidence.ruleKey) ? evidence.id : undefined, name: evidence.ruleName || evidence.ruleKey });
+      const { isUploaded: _isUploaded, uploadedCaseId: _uploadedCaseId, ...fields } = evidence;
+      await api.addEvidence(item.id, { ...fields, evidenceId: allowsMultipleEvidencePhotos(evidence.ruleKey) ? evidence.id : undefined, name: evidence.ruleName || evidence.ruleKey });
     } else continue;
     evidence.isUploaded = true;
+    evidence.uploadedCaseId = item.id;
     await checkpoint();
   }
   await requireSession();

@@ -59,6 +59,8 @@ export interface EvidenceItem {
   notes?: string;
   technicianNote?: string;
   isUploaded?: boolean;
+  /** Server case this item was uploaded to; isUploaded only counts for that case. */
+  uploadedCaseId?: string;
   isVerifiedByClerk?: boolean;
 }
 

@@ -1,4 +1,4 @@
-import { allowsMultipleEvidencePhotos, getEvidenceFileUri, getEvidenceFormat } from '../utils/evidence';
+import { allowsMultipleEvidencePhotos, getEvidenceFileUri, getEvidenceFormat, isEvidenceOnCase, reuseEvidenceForNewCase } from '../utils/evidence';
 import { evidenceRuleKeysMatch } from '../services/vehiclePhotos';
 import { faultCategoryAfterBrandChange, isFaultCategoryForBrand } from '../services/faultCategories';
 import { apiClient } from '../api/client';
@@ -313,7 +313,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           for (const item of inspection.evidenceItems) {
             const exists = mergedEvidence.some(e => e.ruleKey === item.ruleKey && (!allowsMultipleEvidencePhotos(item.ruleKey) || e.id === item.id));
             if (!exists) {
-              mergedEvidence.push(item);
+              mergedEvidence.push(reuseEvidenceForNewCase(item));
             }
           }
         }
@@ -562,7 +562,7 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (inspection?.evidenceItems && inspection.evidenceItems.length > 0) {
         for (const item of inspection.evidenceItems) {
           if (!initialEvidence.some(e => e.ruleKey === item.ruleKey)) {
-            initialEvidence.push(item);
+            initialEvidence.push(reuseEvidenceForNewCase(item));
           }
         }
       }
@@ -783,8 +783,9 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // Upload each captured evidence file
       if (evidenceItems.length > 0) {
+        const missingFiles: string[] = [];
         for (const ev of evidenceItems) {
-          if (ev.isUploaded) continue;
+          if (isEvidenceOnCase(ev, serverCaseId, Boolean(isExistingServerCase))) continue;
           requireSession();
           try {
             if (isLocalMedia(ev.fileUri)) {
@@ -823,14 +824,23 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 ocrConfidence: ev.ocrConfidence,
                 durationSeconds: ev.durationSeconds,
               });
-            } else continue;
+            } else {
+              missingFiles.push(ev.ruleName || ev.ruleKey);
+              continue;
+            }
             requireSession();
             ev.isUploaded = true;
+            ev.uploadedCaseId = serverCaseId;
             await saveSubmissionDraft(submission, evidenceItems);
           } catch (uploadErr) {
             console.warn(`[CaseWizardContext] Upload failed for evidence ${ev.ruleKey}:`, uploadErr);
             throw uploadErr;
           }
+        }
+        if (missingFiles.length > 0) {
+          const err: any = new Error(`These photos or files are no longer on this device. Retake or re-attach them: ${missingFiles.join(', ')}`);
+          err.statusCode = 400;
+          throw err;
         }
       }
 
