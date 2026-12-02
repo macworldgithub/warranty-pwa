@@ -1,5 +1,5 @@
 import { filterSiteRecords } from '../../services/siteAccess';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,7 @@ import { Bell, FileText, CheckCircle2, Clock, Car, Key, Home, Wrench } from 'luc
 import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Header } from '../../components/common/Header';
+import { AssignedRooftopsCard } from '../../components/common/AssignedRooftopsCard';
 import { Tabs, TabItem } from '../../components/common/Tabs';
 import { ENV } from '../../config/env';
 import { BottomNavBar } from '../../components/common/BottomNavBar';
@@ -95,7 +96,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
   onLogout: _onLogout,
 }) => {
   const insets = useSafeAreaInsets();
-  const { user, activeSiteId, setActiveSiteId } = useAuth();
+  const { user, activeSiteId } = useAuth();
   const { startNewCase } = useCaseWizard();
 
   const [cases, setCases] = useState<WarrantyCase[]>([]);
@@ -106,9 +107,9 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [unreadNotifCount, setUnreadNotifCount] = useState<number>(0);
-  const [assignedSites, setAssignedSites] = useState<Site[]>([]);
-  const [siteOptions, setSiteOptions] = useState<Site[]>([]);
+  const [siteDirectory, setSiteDirectory] = useState<Site[] | null>();
   const [selectedAdminSiteId, setSelectedAdminSiteId] = useState<string>('all');
+  const caseRequest = useRef(0);
 
   useEffect(() => {
     if (initialTab) {
@@ -117,33 +118,23 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
   }, [initialTab]);
 
   const isClerk = user?.role === 'CLERK';
-  const clerkSiteId = activeSiteId;
   const isAdmin = user?.role === 'ADMIN' || isClerk || user?.role === 'SERVICE_MANAGER';
   const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
   const canCreateCase = user?.role === 'TECHNICIAN' || isClerk || !user?.role;
+  const siteOptions = siteDirectory ?? [];
+  const selectedSiteId = isNetworkAdmin ? selectedAdminSiteId : activeSiteId;
 
   useEffect(() => {
-    if (!isClerk && !isNetworkAdmin) return;
-    const authorizedIds = user?.authorizedSiteIds || [];
+    let current = true;
     sitesApi.getSites()
       .then((siteList) => {
-        const activeSites = siteList.filter((site) => site.isActive !== false);
-        setSiteOptions(activeSites);
-        if (isClerk) {
-          setAssignedSites(activeSites.filter((site) => authorizedIds.includes(site.id)));
-        }
+        if (current) setSiteDirectory(siteList.filter((site) => site.isActive !== false));
       })
       .catch(() => {
-        setSiteOptions([]);
-        if (isClerk) {
-          setAssignedSites(authorizedIds.map((id) => ({
-            id,
-            code: id,
-            name: id.replace(/^site_/, '').split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' '),
-          })));
-        }
+        if (current) setSiteDirectory(null);
       });
-  }, [isClerk, isNetworkAdmin, user?.authorizedSiteIds]);
+    return () => { current = false; };
+  }, [user?.role, user?.defaultSiteId, user?.authorizedSiteIds]);
 
   useEffect(() => {
     setUnreadNotifCount(notificationsService.getUnreadCount());
@@ -154,16 +145,18 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
   }, []);
 
   const fetchCases = useCallback(async () => {
+    const request = ++caseRequest.current;
     setLoadError(null);
     try {
       const filters: Parameters<typeof casesApi.getCases>[0] = {};
-      if (isClerk && clerkSiteId) {
-        filters.siteId = clerkSiteId;
+      if (isClerk && activeSiteId) {
+        filters.siteId = activeSiteId;
       } else if (!isAdmin && user?.id) {
         filters.technicianId = user.id;
         filters.technicianName = user.name;
       }
       const data = await casesApi.getCases(filters);
+      if (request !== caseRequest.current) return;
       const pending = isAdmin ? [] : [...offlineStorage.getPendingUploads(), ...offlineStorage.getDraftCases()];
       const serverList: WarrantyCase[] = Array.isArray(data) ? data : ((data as any)?.data ?? []);
       const serverIds = new Set(serverList.map((c: WarrantyCase) => c.id));
@@ -194,6 +187,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
 
       setCases(filterSiteRecords(mergedWithLocal));
     } catch (error) {
+      if (request !== caseRequest.current) return;
       setLoadError(error instanceof Error ? error.message : 'Check your connection and try again.');
       // Load offline pending drafts with local evidence items
       const pending = isAdmin ? [] : [...offlineStorage.getPendingUploads(), ...offlineStorage.getDraftCases()];
@@ -214,10 +208,12 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
       });
       setCases(filterSiteRecords(pendingWithLocal));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === caseRequest.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [clerkSiteId, isAdmin, isClerk, user?.id, user?.name]);
+  }, [activeSiteId, isAdmin, isClerk, user?.id, user?.name]);
 
   useEffect(() => {
     fetchCases();
@@ -240,17 +236,14 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
     onStartNewCase();
   };
 
-  // Filter cases
-  const filteredCases = cases.filter(item => {
-    // If user is a technician, restrict strictly to their own cases
-    if (!isAdmin && user) {
-      const isMyCase =
-        (user.id && item.technicianId === user.id) ||
-        (user.name && item.technicianName?.toLowerCase() === user.name.toLowerCase()) ||
-        (!item.technicianId && !item.technicianName); // offline drafts
-      if (!isMyCase) return false;
-    }
-
+  const scopedCases = selectedSiteId ? filterSiteRecords(cases, selectedSiteId) : [];
+  const myCases = scopedCases.filter(item => {
+    if (isAdmin || !user) return true;
+    return (user.id && item.technicianId === user.id) ||
+      (user.name && item.technicianName?.toLowerCase() === user.name.toLowerCase()) ||
+      (!item.technicianId && !item.technicianName); // offline drafts
+  });
+  const filteredCases = myCases.filter(item => {
     const matchesSearch =
       !searchQuery ||
       item.roNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -262,30 +255,11 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
 
     if (!matchesSearch) return false;
 
-    if (isNetworkAdmin && selectedAdminSiteId !== 'all' && item.siteId !== selectedAdminSiteId) {
-      return false;
-    }
-
     if (activeTab === 'all') return true;
     if (activeTab === 'flagged') return item.status === 'Flagged';
     if (activeTab === 'awaiting') return item.status === 'Awaiting Review';
     if (activeTab === 'submitted') return item.status === 'Submitted';
     if (activeTab === 'drafts') return item.status === 'Draft' || item.status === 'Uploading';
-    return true;
-  });
-
-  // Base my-cases list for accurate badge counts
-  const myCases = cases.filter(item => {
-    if (!isAdmin && user) {
-      const isMyCase =
-        (user.id && item.technicianId === user.id) ||
-        (user.name && item.technicianName?.toLowerCase() === user.name.toLowerCase()) ||
-        (!item.technicianId && !item.technicianName);
-      if (!isMyCase) return false;
-    }
-    if (isNetworkAdmin && selectedAdminSiteId !== 'all' && item.siteId !== selectedAdminSiteId) {
-      return false;
-    }
     return true;
   });
 
@@ -440,37 +414,8 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
               </View>
             )}
 
-            {isClerk && assignedSites.length > 0 && (
-              <View style={styles.rooftopSwitcherCard}>
-                <View style={styles.rooftopSwitcherHeader}>
-                  <View>
-                    <Text style={styles.rooftopSwitcherEyebrow}>ACTIVE ROOFTOP</Text>
-                    <Text style={styles.rooftopSwitcherTitle}>Switch assigned location</Text>
-                  </View>
-                  <Text style={styles.rooftopSwitcherCount}>{assignedSites.length} assigned</Text>
-                </View>
-                <View style={styles.rooftopSwitcherOptions}>
-                  {assignedSites.map((site) => {
-                    const selected = site.id === clerkSiteId;
-                    return (
-                      <TouchableOpacity
-                        key={site.id}
-                        activeOpacity={0.8}
-                        onPress={() => setActiveSiteId(site.id)}
-                        style={[styles.rooftopOption, selected && styles.rooftopOptionActive]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={`Switch to ${site.name}`}
-                      >
-                        <Home size={14} color={selected ? '#FFFFFF' : colors.textSecondary} />
-                        <Text style={[styles.rooftopOptionText, selected && styles.rooftopOptionTextActive]} numberOfLines={1}>
-                          {site.name.replace(/^Booran\s+/i, '')}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
+            {!isNetworkAdmin && (
+              <AssignedRooftopsCard sites={siteDirectory} currentSiteId={activeSiteId} />
             )}
 
             {/* When on Awaiting Tab: Direct Clean Awaiting Header (Remove Booran Intelligence hero and KPI bars) */}
@@ -1009,11 +954,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: colors.textSecondary,
-  },
-  rooftopSwitcherOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
   },
   adminRooftopFilterOptions: {
     gap: spacing.sm,

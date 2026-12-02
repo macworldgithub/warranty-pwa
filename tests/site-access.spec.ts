@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function setup(page: Page) {
   const state = { user: { id: 'site-tech', name: 'Site Technician', role: 'TECHNICIAN', defaultSiteId: 'site-a', authorizedSiteIds: ['site-a', 'site-b'] }, calls: [] as { path: string; siteId: string | null }[] };
   const sites = ['a', 'b', 'c'].map(id => ({ id: 'site-' + id, name: 'Site ' + id.toUpperCase(), isActive: true }));
+  const tickets = sites.map(site => ({ id: 'ticket-' + site.id, siteId: site.id, roNumber: 'RO ' + site.name, technicianId: state.user.id, status: 'Submitted', evidenceItems: [], createdAt: '2026-12-02T00:00:00Z' }));
   const hoists = sites.map((site, index) => ({ id: 'hoist-' + site.id, siteId: site.id, name: 'Bay ' + site.name, brand: 'Maker ' + site.name, facility: 'southland', facilityName: 'Workshop', hoistNumber: index + 1, status: 'OPERATIONAL', type: 'Two post', isActive: true }));
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url()); const path = url.pathname.replace('/api/v1', '');
@@ -10,6 +11,7 @@ async function setup(page: Page) {
     let json: unknown = [];
     if (path === '/auth/me') json = state.user;
     else if (path === '/sites') json = sites; // defensive picker filtering, even with a stale directory
+    else if (path === '/warranty-cases') json = { data: tickets };
     else if (path === '/hoists') json = hoists; // includes cached/unassigned rows to exercise client filtering
     else if (path === '/hoists/summary') json = { totalHoists: 1, inspectedToday: 0, pendingToday: 1, operational: 1, outOfService: 0, faultIdentified: 0 };
     else if (path.includes('geofence')) json = { status: 'OFF_SITE', insideGeofence: false };
@@ -64,4 +66,19 @@ test('PWA loaner rooftop choices update when an assignment is revoked while the 
   state.user.authorizedSiteIds = ['site-b'];
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(rooftopOptions).toHaveText(['Site B']);
+});
+
+test('PWA Tickets switches the ticket list between assigned rooftops', async ({ page }) => {
+  await setup(page);
+  await page.getByText('Tickets', { exact: true }).click();
+  const rooftop = page.getByLabel('Current rooftop');
+  await expect(rooftop.locator('option')).toHaveText(['Site A', 'Site B']);
+  await expect(rooftop).toHaveValue('site-a');
+  await expect(page.getByText('RO Site A', { exact: true })).toBeVisible();
+  await expect(page.getByText('RO Site B', { exact: true })).toHaveCount(0);
+
+  await rooftop.selectOption('site-b');
+  await expect(page.getByText('RO Site B', { exact: true })).toBeVisible();
+  await expect(page.getByText('RO Site A', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('RO Site C', { exact: true })).toHaveCount(0);
 });
