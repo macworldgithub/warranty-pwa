@@ -471,7 +471,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
                         <FileText size={18} color={colors.textPrimary} />
                       </View>
                       <View style={styles.kpiTextBox}>
-                        <Text style={styles.kpiValue}>{cases.length}</Text>
+                        <Text style={styles.kpiValue} testID="total-cases-count">{myCases.length}</Text>
                         <Text style={styles.kpiLabel}>Total Cases</Text>
                       </View>
                     </TouchableOpacity>

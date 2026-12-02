@@ -4,6 +4,7 @@ async function setup(page: Page) {
   const state = { user: { id: 'site-tech', name: 'Site Technician', role: 'TECHNICIAN', defaultSiteId: 'site-a', authorizedSiteIds: ['site-a', 'site-b'] }, calls: [] as { path: string; siteId: string | null }[] };
   const sites = ['a', 'b', 'c'].map(id => ({ id: 'site-' + id, name: 'Site ' + id.toUpperCase(), isActive: true }));
   const tickets = sites.map(site => ({ id: 'ticket-' + site.id, siteId: site.id, roNumber: 'RO ' + site.name, technicianId: state.user.id, status: 'Submitted', evidenceItems: [], createdAt: '2026-12-02T00:00:00Z' }));
+  tickets.push({ ...tickets[1], id: 'ticket-site-b-second', roNumber: 'RO Site B Second' });
   const hoists = sites.map((site, index) => ({ id: 'hoist-' + site.id, siteId: site.id, name: 'Bay ' + site.name, brand: 'Maker ' + site.name, facility: 'southland', facilityName: 'Workshop', hoistNumber: index + 1, status: 'OPERATIONAL', type: 'Two post', isActive: true }));
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url()); const path = url.pathname.replace('/api/v1', '');
@@ -76,9 +77,11 @@ test('PWA Tickets switches the ticket list between assigned rooftops', async ({ 
   await expect(rooftop).toHaveValue('site-a');
   await expect(page.getByText('RO Site A', { exact: true })).toBeVisible();
   await expect(page.getByText('RO Site B', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('total-cases-count')).toHaveText('1');
 
   await rooftop.selectOption('site-b');
   await expect(page.getByText('RO Site B', { exact: true })).toBeVisible();
   await expect(page.getByText('RO Site A', { exact: true })).toHaveCount(0);
   await expect(page.getByText('RO Site C', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('total-cases-count')).toHaveText('2');
 });
