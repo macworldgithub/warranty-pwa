@@ -97,11 +97,11 @@ export function RoadTestScreen({
   const insets = useSafeAreaInsets();
   const { user, activeSiteId } = useAuth();
   const isTechnician = user?.role === 'TECHNICIAN';
-  const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const isNetworkAdmin = user?.role === 'ADMIN';
   const isClerk = user?.role === 'CLERK';
   const technicianSiteId = isNetworkAdmin
     ? 'all'
-    : activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0] || '';
+    : activeSiteId;
 
   const {
     vehicle,
@@ -287,6 +287,7 @@ export function RoadTestScreen({
 
   // Handle Starting the Drive
   const handleStartDrive = async () => {
+    if (!effectiveSiteId) return;
     Keyboard.dismiss();
     const cleanRego = regoInput.trim().toUpperCase() || '1BY-9EV';
     const found = workshopVehicles.find(
@@ -328,6 +329,7 @@ export function RoadTestScreen({
 
   // Handle Starting a Simulated Drive for instant demonstration
   const handleStartSimulatedDrive = () => {
+    if (!effectiveSiteId) return;
     Keyboard.dismiss();
     const cleanRego = regoInput.trim().toUpperCase() || '1BY-9EV';
     const vehicleToDrive: RoadTestVehicle = {

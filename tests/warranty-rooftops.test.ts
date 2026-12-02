@@ -18,11 +18,12 @@ describe('warranty rooftop selection', () => {
 
   it('does not treat an empty assignment as access to the site directory', () => {
     expect(availableWarrantySites([hyundai, kia], technician)).toEqual([]);
+    expect(availableWarrantySites([hyundai, kia], { ...technician, defaultSiteId: kia.id, authorizedSiteIds: [] })).toEqual([]);
     expect(availableWarrantySites([hyundai, kia], null)).toEqual([]);
   });
 
   it('uses a primary rooftop for legacy profiles with no assignment list', () => {
-    const profile = { ...technician, defaultSiteId: kia.id, authorizedSiteIds: [] };
+    const profile = { ...technician, defaultSiteId: kia.id };
     expect(availableWarrantySites([hyundai, kia], profile)).toEqual([kia]);
     expect(assignedWarrantySiteIds({ ...profile, authorizedSiteIds: [hyundai.id] })).toEqual([hyundai.id]);
   });

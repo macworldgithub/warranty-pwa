@@ -23,6 +23,7 @@ import {
 import { Header } from "../../components/common/Header";
 import { Button } from "../../components/common/Button";
 import { useAuth } from "../../context/AuthContext";
+import { assignedWarrantySiteIds } from "../../services/warrantyRooftops";
 import { ENV, getBaseServerUrl } from "../../config/env";
 import { cameraService } from "../../services/cameraService";
 import { colors } from "../../theme/colors";
@@ -138,12 +139,11 @@ export function QuickVehicleInspectionScreen({
 }) {
   const { user, activeSiteId } = useAuth();
   const wideLayout = useWindowDimensions().width >= 1000;
-  const siteId =
-    initialReport?.siteId ||
-    activeSiteId ||
-    user?.defaultSiteId ||
-    user?.authorizedSiteIds?.[0] ||
-    "";
+  const siteId = initialReport
+    ? user?.role === "ADMIN" || assignedWarrantySiteIds(user).includes(initialReport.siteId)
+      ? initialReport.siteId
+      : ""
+    : activeSiteId;
   const canCapture = !!user && user.role !== "CLERK";
   const [view, setView] = useState<"entry" | "capture" | "reports">("entry");
   const [mode, setMode] = useState<IdentifierMode>("VIN");
@@ -533,6 +533,13 @@ export function QuickVehicleInspectionScreen({
     if (initialReport) {
       let active = true;
       setView("reports");
+      setHistoryVehicle(undefined);
+      setReports([]);
+      if (!siteId) {
+        setBusy(false);
+        setError("This inspection is unavailable for your assigned rooftops.");
+        return;
+      }
       setBusy(true);
       setError("");
       void apiClient

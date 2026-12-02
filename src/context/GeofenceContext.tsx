@@ -249,7 +249,7 @@ export const GeofenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [gpsMode]);
 
   const pingNow = useCallback(async (override?: Partial<PingTelemetryDto>) => {
-    if (!isAuthenticated || !user) return;
+    if (!isAuthenticated || !user || !activeSiteId || activeSiteId === 'all') return;
     if (isPingingRef.current) return;
 
     let coords: { lat: number; lng: number };
@@ -282,7 +282,7 @@ export const GeofenceProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const payload: PingTelemetryDto = {
       technicianId: user.id,
       technicianName: user.name,
-      siteId: activeSiteId || 'site_cranbourne_byd',
+      siteId: activeSiteId,
       latitude: coords.lat,
       longitude: coords.lng,
       accuracy,

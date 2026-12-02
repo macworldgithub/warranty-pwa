@@ -66,7 +66,8 @@ it('offers hoist workshop tabs only for the rooftops a user is registered to', (
   const ids = (u: any) => workshopsForUser(u).map(w => w.id);
   expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: ['site_southland_kia'] })).toEqual(['southland']);
   expect(ids({ role: 'CLERK', authorizedSiteIds: ['site_cranbourne_mg', 'site_dandenong_nissan'] })).toEqual(['cranbourne_multi', 'dandenong_nissan']);
-  expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: [], defaultSiteId: 'site_dandenong_gwm' })).toEqual(['dandenong_gwm']);
+  expect(ids({ role: 'TECHNICIAN', defaultSiteId: 'site_dandenong_gwm' })).toEqual(['dandenong_gwm']);
+  expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: [], defaultSiteId: 'site_dandenong_gwm' })).toEqual([]);
   expect(ids({ role: 'TECHNICIAN', authorizedSiteIds: [] })).toEqual([]);
   expect(ids({ role: 'ADMIN', authorizedSiteIds: [] })).toHaveLength(8);
 });

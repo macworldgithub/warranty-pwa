@@ -229,16 +229,13 @@ const RoadTestContext = createContext<RoadTestContextValue | null>(null);
 
 export function RoadTestProvider({ children }: { children: React.ReactNode }) {
   const { user, activeSiteId } = useAuth();
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const isAdmin = user?.role === 'ADMIN';
   const isClerk = user?.role === 'CLERK';
   const isSingleSiteOperator = !isAdmin && !isClerk;
-  const technicianSiteId = activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0] || 'site_cranbourne_byd';
+  const technicianSiteId = activeSiteId;
 
-  const initialVeh = isSingleSiteOperator
-    ? INITIAL_DEMO_VEHICLES.find(
-        (v) => v.siteId?.toLowerCase() === technicianSiteId.toLowerCase()
-      ) || INITIAL_DEMO_VEHICLES[0]
-    : INITIAL_DEMO_VEHICLES[0];
+  const initialVeh = isAdmin ? INITIAL_DEMO_VEHICLES[0]
+    : INITIAL_DEMO_VEHICLES.find(v => v.siteId === technicianSiteId) ?? null;
 
   const [vehicle, setVehicle] = useState<RoadTestVehicle | null>(initialVeh);
   const [armed, setArmed] = useState(true);
@@ -321,19 +318,13 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
 
   // Synchronize vehicle rooftop when technician profile or site changes
   useEffect(() => {
-    if (isSingleSiteOperator) {
+    if (!isAdmin) {
       setVehicle((curr) => {
-        if (!curr || (curr.siteId && curr.siteId.toLowerCase() !== technicianSiteId.toLowerCase())) {
-          return (
-            INITIAL_DEMO_VEHICLES.find(
-              (v) => v.siteId?.toLowerCase() === technicianSiteId.toLowerCase()
-            ) || INITIAL_DEMO_VEHICLES[0]
-          );
-        }
-        return curr;
+        if (curr?.siteId === technicianSiteId) return curr;
+        return INITIAL_DEMO_VEHICLES.find(v => v.siteId === technicianSiteId) ?? null;
       });
     }
-  }, [isSingleSiteOperator, technicianSiteId]);
+  }, [isAdmin, technicianSiteId]);
 
   // Load historical drives from backend: scoped to rooftop for technicians,
   // assigned sites for clerks, and all sites for admin/service managers.
@@ -838,13 +829,13 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
   const loadVehicleByROOrRego = useCallback(
     (query: string) => {
       const q = query.trim().toUpperCase();
-      if (!q) return false;
+      if (!q || (!isAdmin && !technicianSiteId)) return false;
       const found = INITIAL_DEMO_VEHICLES.find(
-        (v) =>
+        (v) => (isAdmin || v.siteId === technicianSiteId) && (
           v.repairOrder.toUpperCase().includes(q) ||
           v.registration.toUpperCase().includes(q) ||
           v.vin.toUpperCase().includes(q) ||
-          v.customerName.toUpperCase().includes(q)
+          v.customerName.toUpperCase().includes(q))
       );
       if (found) {
         setVehicle(found);
@@ -874,7 +865,7 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
       armVehicle();
       return true;
     },
-    [armVehicle, technicianSiteId]
+    [armVehicle, isAdmin, technicianSiteId]
   );
 
   return (

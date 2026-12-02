@@ -1,6 +1,7 @@
 import { LoanReservationsPanel } from './LoanReservationsPanel';
 import { TdlRecordsPanel } from './TdlRecordsPanel';
 import { sitePermissionKey } from '../../services/siteAccess';
+import { availableWarrantySites } from '../../services/warrantyRooftops';
 import { LoanReservation } from '../../types/loanReservation.types';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -109,10 +110,10 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
   const isTechnician = user?.role === 'TECHNICIAN';
   const isClerk = user?.role === 'CLERK';
   const isNetworkAdmin = user?.role === 'ADMIN';
-  const assignedSiteIds = user?.authorizedSiteIds?.length ? user.authorizedSiteIds : [];
-  const technicianSiteId = isNetworkAdmin ? 'all' : activeSiteId || user?.defaultSiteId || assignedSiteIds[0] || '';
+  const technicianSiteId = isNetworkAdmin ? 'all' : activeSiteId;
+  const permissions = sitePermissionKey();
   const [siteDirectory, setSiteDirectory] = useState<Site[] | null>();
-  const siteOptions = useMemo(() => siteDirectory ?? [], [siteDirectory]);
+  const siteOptions = useMemo(() => availableWarrantySites(siteDirectory ?? [], user), [siteDirectory, user]);
   const siteById = useCallback((siteId?: string) => siteOptions.find((site) => site.id === siteId), [siteOptions]);
   const siteLabel = useCallback((site?: Site) => {
     if (!site) return 'Assigned rooftop';
@@ -136,7 +137,7 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [permissions]);
 
   useEffect(() => {
     const fetchAwaitingCount = async () => {
@@ -406,7 +407,7 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
             </View>
           </View>
         ) : (
-          <AssignedRooftopsCard sites={siteDirectory} currentSiteId={technicianSiteId} testID="loaners-assigned-rooftops" />
+          <AssignedRooftopsCard sites={siteDirectory ? siteOptions : siteDirectory} currentSiteId={technicianSiteId} testID="loaners-assigned-rooftops" />
         )}
 
         {isNetworkAdmin && (

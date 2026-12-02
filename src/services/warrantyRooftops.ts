@@ -17,7 +17,7 @@ export function workshopsForUser(user: User | null, activeSiteId?: string | null
 
 export function assignedWarrantySiteIds(user: User | null): string[] {
   const assigned = user?.authorizedSiteIds?.filter(Boolean) ?? [];
-  return assigned.length ? assigned : user?.defaultSiteId ? [user.defaultSiteId] : [];
+  return Array.isArray(user?.authorizedSiteIds) ? assigned : user?.defaultSiteId ? [user.defaultSiteId] : [];
 }
 
 export function availableWarrantySites(sites: Site[], user: User | null): Site[] {

@@ -117,7 +117,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
   }, [initialTab]);
 
   const isClerk = user?.role === 'CLERK';
-  const clerkSiteId = activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0];
+  const clerkSiteId = activeSiteId;
   const isAdmin = user?.role === 'ADMIN' || isClerk || user?.role === 'SERVICE_MANAGER';
   const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
   const canCreateCase = user?.role === 'TECHNICIAN' || isClerk || !user?.role;

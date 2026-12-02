@@ -113,8 +113,8 @@ export const GuidedZoneCaptureScreen: React.FC<GuidedZoneCaptureScreenProps> = (
         year: wizardYear || 2024,
         powertrain: (wizardPowertrain as any) || 'EV',
         odometer: 18200,
-        siteId: wizardSiteId || 'site_cranbourne_byd',
-        siteName: wizardSiteName || 'Booran BYD Cranbourne',
+        siteId: wizardSiteId || activeSiteId,
+        siteName: wizardSiteName || '',
         roNumber: wizardRoNumber || 'CR-98421',
         inspectionNumber: '180001',
         warrantyStatus: 'Active Claim',
@@ -126,7 +126,7 @@ export const GuidedZoneCaptureScreen: React.FC<GuidedZoneCaptureScreenProps> = (
       };
     }
     return DEFAULT_VEHICLE;
-  }, [vehicle, wizardVin, wizardMake, wizardModel, wizardYear, wizardPowertrain, wizardRoNumber, wizardSiteId, wizardSiteName]);
+  }, [vehicle, wizardVin, wizardMake, wizardModel, wizardYear, wizardPowertrain, wizardRoNumber, wizardSiteId, wizardSiteName, activeSiteId]);
 
   const cleanVin = activeVehicle.vin.toUpperCase();
 
@@ -291,10 +291,8 @@ export const GuidedZoneCaptureScreen: React.FC<GuidedZoneCaptureScreenProps> = (
   const isVehicleSelectionMode = !vehicle && !wizardVin;
   const selectableVehicles = useMemo(
     () =>
-      rooftopVehiclesService.getVehiclesForRooftop(
-        activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0] || 'site_cranbourne_byd'
-      ),
-    [activeSiteId, user?.defaultSiteId, user?.authorizedSiteIds]
+      activeSiteId ? rooftopVehiclesService.getVehiclesForRooftop(activeSiteId) : [],
+    [activeSiteId]
   );
 
   if (isVehicleSelectionMode) {

@@ -52,7 +52,7 @@ export const ManufacturerInspectionScreen: React.FC<Props> = ({ vehicle, inspect
     let cancelled = false;
     setLoading(true);
     setError('');
-    const siteId = activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0];
+    const siteId = activeSiteId;
     Promise.all([brandsApi.getBrands(), casesApi.getCases({ siteId: siteId?.toLowerCase() === 'all' ? undefined : siteId, limit: 100 })])
       .then(([brandList, caseList]) => {
         if (cancelled) return;
@@ -62,7 +62,7 @@ export const ManufacturerInspectionScreen: React.FC<Props> = ({ vehicle, inspect
       .catch(() => { if (!cancelled) setError('Unable to load manufacturers and vehicles. Please retry.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [activeSiteId, user?.defaultSiteId, user?.authorizedSiteIds, retry]);
+  }, [activeSiteId, retry]);
 
   const brand = vehicle ? brands.find(item => normalizeMake(item.name) === normalizeMake(vehicle.make)) : selectedBrand;
   const brandId = brand?.id;

@@ -45,6 +45,8 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
 import { casesApi } from '../../api/cases.api';
 import { sitesApi } from '../../api/sites.api';
+import { assignedWarrantySiteIds, availableWarrantySites } from '../../services/warrantyRooftops';
+import { sitePermissionKey } from '../../services/siteAccess';
 import { offlineStorage } from '../../services/offlineStorage';
 import {
   rooftopVehiclesService,
@@ -98,10 +100,12 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
   const isClerk = user?.role === 'CLERK';
   const technicianSiteId = isAdmin
     ? 'all'
-    : activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0] || '';
+    : activeSiteId;
   const canCaptureInspection = !isClerk;
 
-  const [sites, setSites] = useState<Site[]>([]);
+  const [siteDirectory, setSites] = useState<Site[]>([]);
+  const sites = useMemo(() => availableWarrantySites(siteDirectory, user), [siteDirectory, user]);
+  const permissions = sitePermissionKey();
   const [selectedAdminSiteId, setSelectedAdminSiteId] = useState<string>('all');
   const [cases, setCases] = useState<WarrantyCase[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -128,17 +132,19 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
   }, []);
 
   useEffect(() => {
+    let current = true;
     const loadSites = async () => {
       try {
         const s = await sitesApi.getSites();
-        setSites((s || []).filter((site) => site.isActive !== false));
+        if (current) setSites(s);
       } catch (err) {
         console.warn('Failed to load live rooftop sites', err);
-        setSites([]);
+        if (current) setSites([]);
       }
     };
     loadSites();
-  }, []);
+    return () => { current = false; };
+  }, [permissions]);
 
   const fetchCases = useCallback(async () => {
     try {
@@ -184,9 +190,8 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
   useEffect(() => {
     let active = true;
     setSavedInspections([]);
-    const assigned = new Set([user?.defaultSiteId, ...(user?.authorizedSiteIds || [])]);
     const siteIds = effectiveSiteId === 'all'
-      ? sites.filter(site => user?.role === 'ADMIN' || assigned.has(site.id)).map(site => site.id)
+      ? sites.map(site => site.id)
       : effectiveSiteId ? [effectiveSiteId] : [];
     void Promise.allSettled(siteIds.map(siteId => apiClient.get<InspectionSummary[]>(
       '/vehicle-inspections?' + new URLSearchParams({ siteId }).toString()
@@ -225,15 +230,17 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
   // The API returns newest first. Keep the latest card for each vehicle at each rooftop.
   const vehicleInspections = useMemo(() => {
     const seen = new Set<string>();
+    const assigned = assignedWarrantySiteIds(user);
     return savedInspections.filter(report => {
       const { siteId, vin } = report.inspection;
+      if (user?.role !== 'ADMIN' && !assigned.includes(siteId)) return false;
       const key = vehicleKey(siteId, vin);
       if (!key) return true;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-  }, [savedInspections]);
+  }, [savedInspections, user]);
   const vehicles = useMemo(() => {
     const inspectedVehicles = new Set(vehicleInspections.map(({ inspection }) => vehicleKey(inspection.siteId, inspection.vin)));
     return rooftopVehiclesService.getVehiclesForRooftop(effectiveSiteId, cases)

@@ -37,6 +37,12 @@ test('PWA site picker and hoists follow authorized sites and active site selecti
   await page.getByText('Hoist Inspections', { exact: true }).click();
   await expect(page.getByText('Maker Site B', { exact: true })).toBeVisible();
   await expect(page.getByText('Maker Site A', { exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Back from hoist inspections' }).click();
+  state.user.authorizedSiteIds = [];
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByLabel('Current rooftop')).toHaveCount(0);
+  await expect(page.getByText('No active rooftops assigned.')).toBeVisible();
 });
 
 test('PWA refreshes permissions on focus and removes a revoked default site', async ({ page }) => {
@@ -48,4 +54,14 @@ test('PWA refreshes permissions on focus and removes a revoked default site', as
   await page.getByText('Hoist Inspections', { exact: true }).click();
   await expect(page.getByText('Maker Site B', { exact: true })).toBeVisible();
   await expect(page.getByText('Maker Site A', { exact: true })).toHaveCount(0);
+});
+
+test('PWA loaner rooftop choices update when an assignment is revoked while the screen is open', async ({ page }) => {
+  const state = await setup(page);
+  await page.getByText('Loaners', { exact: true }).click();
+  const rooftopOptions = page.getByTestId('loaners-assigned-rooftops').getByLabel('Current rooftop').locator('option');
+  await expect(rooftopOptions).toHaveText(['Site A', 'Site B']);
+  state.user.authorizedSiteIds = ['site-b'];
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(rooftopOptions).toHaveText(['Site B']);
 });

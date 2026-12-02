@@ -172,7 +172,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
     setEditName(targetUser.name || '');
     setEditEmail(targetUser.email || '');
     setEditRole(targetUser.role || 'TECHNICIAN');
-    const assigned = targetUser.authorizedSiteIds?.length ? targetUser.authorizedSiteIds : [targetUser.defaultSiteId];
+    const assigned = targetUser.authorizedSiteIds ?? [targetUser.defaultSiteId];
     const activeAssigned = assigned.filter((id) => siteOptions.some((site) => site.id === id));
     setEditAuthorizedSiteIds(activeAssigned);
     setEditSiteId(activeAssigned.includes(targetUser.defaultSiteId) ? targetUser.defaultSiteId : activeAssigned[0] || (targetUser.role === 'ADMIN' ? targetUser.defaultSiteId || '' : ''));

@@ -26,6 +26,7 @@ import { sitesApi } from '../../api/sites.api';
 import { vehicleApi } from '../../api/vehicle.api';
 import { LoanAgreement, RegistrationState, Site } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { availableWarrantySites } from '../../services/warrantyRooftops';
 import { useGeofence } from '../../context/GeofenceContext';
 import { formatDateForInput, formatDateTimeForInput } from '../../utils/date';
 import { ENV } from '../../config/env';
@@ -155,13 +156,13 @@ export const IssueLoanerWizardScreen: React.FC<
   const reservedReturn = formatDateTimeForInput(reservation?.endAt);
   const [siteOptions, setSiteOptions] = useState<Site[]>([]);
   const allowedRooftops = useMemo(() => {
-    const activeSites = siteOptions.filter((site) => site.isActive !== false);
-    const scopedSites = allowedSiteIds?.length
+    const activeSites = availableWarrantySites(siteOptions, user);
+    const scopedSites = allowedSiteIds
       ? activeSites.filter((site) => allowedSiteIds.includes(site.id))
       : activeSites;
     return scopedSites.map(toRooftopOption);
-  }, [allowedSiteIds, siteOptions]);
-  const fleetVehicles = allowedSiteIds?.length
+  }, [allowedSiteIds, siteOptions, user]);
+  const fleetVehicles = allowedSiteIds || user?.role !== 'ADMIN'
     ? PREPOPULATED_VEHICLES.filter(veh =>
         allowedRooftops.some(
           site => site.name.toLowerCase() === veh.rooftop.toLowerCase(),
