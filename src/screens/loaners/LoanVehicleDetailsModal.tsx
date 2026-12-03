@@ -14,6 +14,7 @@ import { Icon } from '../../components/common/Icon';
 import { Button } from '../../components/common/Button';
 import { LoanAgreement } from '../../types';
 import { getDynamicLoanCategory } from './LoanVehiclesScreen';
+import { LoanConditionPhotos } from './LoanConditionPhotos';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface LoanVehicleDetailsModalProps {
@@ -353,6 +354,9 @@ export const LoanVehicleDetailsModal: React.FC<LoanVehicleDetailsModalProps> = (
                 );
               })()}
             </View>
+
+            {/* Condition photos taken at issue and return */}
+            <LoanConditionPhotos agreement={agreement} />
           </ScrollView>
 
           {/* Footer */}
