@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoanAgreement } from '../../types';
 import { ENV } from '../../config/env';
 import { downloadAuthenticated } from '../../../web/download';
+import { resolveMedia } from '../../../web/storage';
 
 interface LoanAgreementPdfModalProps {
   visible: boolean;
@@ -319,7 +320,8 @@ export const LoanAgreementPdfModal: React.FC<LoanAgreementPdfModalProps> = ({
                   {(() => {
                     const sigData = agreement.signatures?.borrowerSignatureDataUrl;
                     const isSvgPath = sigData && (sigData.startsWith('M') || sigData.includes(' L') || sigData.includes(' C'));
-                    const isBase64Img = sigData && sigData.startsWith('data:image') && !sigData.includes('CONFIRMED');
+                    // A signature is an inline image, or a stored file (/uploads/... or a full URL).
+                    const isBase64Img = sigData && (/^(https?:\/\/|\/uploads\/)/i.test(sigData) || (sigData.startsWith('data:image') && !sigData.includes('CONFIRMED')));
 
                     if (isSvgPath) {
                       const matches = [...sigData.matchAll(/([0-9.]+),([0-9.]+)/g)];
@@ -355,7 +357,7 @@ export const LoanAgreementPdfModal: React.FC<LoanAgreementPdfModalProps> = ({
                     if (isBase64Img) {
                       return (
                         <Image
-                          source={{ uri: sigData }}
+                          source={{ uri: resolveMedia(sigData) }}
                           style={styles.signatureImage}
                           resizeMode="contain"
                         />

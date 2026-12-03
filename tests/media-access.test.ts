@@ -35,3 +35,8 @@ it('still authenticates evidence folders named assets', () => {
   expect(url.origin).toBe('https://backend.test');
   expect(url.searchParams.get('access_token')).toBe('test-session');
 });
+it('authenticates stored loan photos and signatures', () => {
+  const url = new URL(resolveMedia('/uploads/loan-agreements/lagr_1/borrower-signature-1a2b3c4d.png'));
+  expect(url.origin).toBe('https://backend.test');
+  expect(url.searchParams.get('access_token')).toBe('test-session');
+});
