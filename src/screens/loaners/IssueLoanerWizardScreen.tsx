@@ -1,5 +1,6 @@
 import { LoanReservation } from '../../types/loanReservation.types';
 import { signatureToDataUrl } from '../../../web/signature';
+import { loanPhotoDataUrl } from '../../../web/loan-photo';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -660,6 +661,21 @@ export const IssueLoanerWizardScreen: React.FC<
         `${expectedReturnDate}T${expectedReturnTime || '18:00'}`,
       );
 
+      let photoData: Record<'licence' | 'front' | 'rear' | 'driverSide' | 'passengerSide' | 'odometerDash', string | undefined>;
+      try {
+        photoData = {
+          licence: await loanPhotoDataUrl(licencePhotoUri),
+          front: await loanPhotoDataUrl(inspectionPhotos.front),
+          rear: await loanPhotoDataUrl(inspectionPhotos.rear),
+          driverSide: await loanPhotoDataUrl(inspectionPhotos.driverSide),
+          passengerSide: await loanPhotoDataUrl(inspectionPhotos.passengerSide),
+          odometerDash: await loanPhotoDataUrl(inspectionPhotos.odometerDash),
+        };
+      } catch (photoErr: any) {
+        Alert.alert('Photo problem', photoErr?.message || 'A loan photo could not be read. Retake it and try again.');
+        return;
+      }
+
       const createPayload = {
         reservationId: reservation?.id,
         loanStartDateTime: reservation?.startAt,
@@ -677,7 +693,7 @@ export const IssueLoanerWizardScreen: React.FC<
           licenceState: licenceState.trim(),
           licenceExpiry: licenceExpiry.trim() || undefined,
           licenceSighted: true,
-          licencePhotoUrl: licencePhotoUri || undefined,
+          licencePhotoUrl: photoData.licence,
         },
         vehicle: {
           rego: registration.trim().toUpperCase(),
@@ -694,11 +710,11 @@ export const IssueLoanerWizardScreen: React.FC<
           fuelLevelOutPercent: parseInt(fuelOut, 10) || 100,
           damageNotes: existingDamageNotes.trim() || 'Nil reported',
           photos: {
-            front: inspectionPhotos.front || undefined,
-            rear: inspectionPhotos.rear || undefined,
-            driverSide: inspectionPhotos.driverSide || undefined,
-            passengerSide: inspectionPhotos.passengerSide || undefined,
-            odometerDash: inspectionPhotos.odometerDash || undefined,
+            front: photoData.front,
+            rear: photoData.rear,
+            driverSide: photoData.driverSide,
+            passengerSide: photoData.passengerSide,
+            odometerDash: photoData.odometerDash,
           },
           issuedAt: new Date().toISOString(),
           issuedByStaffId: user?.id || 'staff_shaun_1',
