@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 vi.mock('../web/storage', () => ({ resolveMedia: (u: string) => u }));
-vi.mock('react-native', () => ({ Image: 'Image', Linking: {}, StyleSheet: { create: (s: unknown) => s }, Text: 'Text', TouchableOpacity: 'TouchableOpacity', View: 'View' }));
+vi.mock('react-native', () => ({ Image: 'Image', Modal: 'Modal', StyleSheet: { create: (s: unknown) => s }, Text: 'Text', TouchableOpacity: 'TouchableOpacity', View: 'View' }));
+vi.mock('../src/components/common/Icon', () => ({ Icon: 'Icon' }));
 import { collectLoanPhotos } from '../src/screens/loaners/LoanConditionPhotos';
 
 it('lists stored and inline photos in slot order', () => {
