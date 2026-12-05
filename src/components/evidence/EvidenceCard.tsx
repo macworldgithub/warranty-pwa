@@ -1,6 +1,7 @@
 import { useAuth } from '../../context/AuthContext';
 import { resolveMedia } from '../../../web/storage';
 import { EvidenceAiPanel } from './EvidenceAiPanel';
+import { needsReview } from './evidenceRelevance';
 import React, { useState } from 'react';
 import {
   View,
@@ -320,6 +321,14 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
                 <Icon name="check-circle" size={14} color={colors.success} />
                 <Text style={styles.metaText}>Quality: Verified (Pass)</Text>
               </View>
+              {needsReview(evidence?.aiAnalysis?.relevance) ? (
+                <View style={styles.metaRow}>
+                  <Icon name="alert-circle" size={14} color={colors.warning} />
+                  <Text style={[styles.metaText, { color: colors.warning, fontWeight: '700' }]} numberOfLines={2}>
+                    Needs review: {evidence?.aiAnalysis?.relevance?.reason || 'may not show the requested evidence'}
+                  </Text>
+                </View>
+              ) : null}
               {evidence?.ocrExtractedText ? (
                 <View style={styles.metaRow}>
                   <Icon name="file-text" size={14} color={colors.accentCyan} />

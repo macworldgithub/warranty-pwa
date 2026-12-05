@@ -4,9 +4,10 @@ import { Button } from '../common/Button';
 import { apiClient } from '../../api/client';
 import { appendMedia } from '../../../web/storage';
 import { EvidenceItem } from '../../types';
+import { describeRelevance, EvidenceRelevance } from './evidenceRelevance';
 
 type Values = Record<'quality' | 'view' | 'findings' | 'vin' | 'odometer' | 'notes', string>;
-export interface EvidenceAiResult { id: string; model: string; original: Values; analyzedAt: string; reviewed?: Values }
+export interface EvidenceAiResult { id: string; model: string; original: Values; analyzedAt: string; reviewed?: Values; relevance?: EvidenceRelevance }
 const labels: Record<keyof Values, string> = { quality: 'Photo quality', view: 'Evidence view', findings: 'Possible visible defects', vin: 'VIN', odometer: 'Odometer', notes: 'Notes' };
 
 export function EvidenceAiPanel({ evidence, uri, onSave, onApplyOdometer, onApplyVin }: { onApplyOdometer?: (value: string) => void; onApplyVin?: (value: string) => void; evidence: EvidenceItem; uri: string; onSave: (item: Partial<EvidenceItem> & { ruleKey: string }) => void }) {
@@ -51,6 +52,15 @@ export function EvidenceAiPanel({ evidence, uri, onSave, onApplyOdometer, onAppl
     <Text>AI suggestions require your review. You can edit every field before saving.</Text>
     <Button title={result ? 'Analyze photo again' : 'Analyze photo with AI'} onPress={analyze} disabled={busy} loading={busy} />
     {!!error && <Text accessibilityRole="alert" style={{ color: '#b91c1c' }}>{error}</Text>}
+    {(() => {
+      const notice = describeRelevance(result?.relevance, evidence.ruleName || evidence.name || 'this evidence');
+      if (!notice) return null;
+      const palette = { ok: ['#ECFDF5', '#065F46'], warn: ['#FFFBEB', '#92400E'], info: ['#F1F5F9', '#334155'] }[notice.tone];
+      return <View accessibilityRole="alert" style={{ backgroundColor: palette[0], borderRadius: 8, padding: 10, gap: 2 }}>
+        <Text style={{ fontWeight: '700', color: palette[1] }}>{notice.title}</Text>
+        {!!notice.detail && <Text style={{ color: palette[1] }}>{notice.detail}</Text>}
+      </View>;
+    })()}
     {values && result && <>
       {(Object.keys(labels) as (keyof Values)[]).map(field => <View key={field}>
         <Text>{labels[field]}</Text>
