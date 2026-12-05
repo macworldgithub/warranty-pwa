@@ -2,7 +2,9 @@ import { useAuth } from '../../context/AuthContext';
 import { resolveMedia } from '../../../web/storage';
 import { EvidenceAiPanel } from './EvidenceAiPanel';
 import { needsReview } from './evidenceRelevance';
-import React, { useState } from 'react';
+import { checkPhotoRelevance } from './photoCheck';
+import type { EvidenceAiResult } from './EvidenceAiPanel';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -59,6 +61,10 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
   const [isCapturing, setIsCapturing] = useState(false);
   const [showSampleGuide, setShowSampleGuide] = useState(false);
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
+  // A photo the AI check found clearly wrong or unrelated, waiting for the user to keep or replace it.
+  const [invalidPhoto, setInvalidPhoto] = useState<{ item: Partial<EvidenceItem> & { ruleKey: string }; result: EvidenceAiResult } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const { width } = useWindowDimensions();
   const isCompactLayout = width < 360;
 
@@ -123,7 +129,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
       if (res.success && res.fileUri) {
         const capturedDocument = res.mimeType === 'application/pdf' || res.mimeType === 'text/plain';
         const ocrText = isVideo || capturedDocument ? undefined : await recognizeEvidence(res.fileUri, rule.ruleKey);
-        onSaveEvidence({
+        const savedItem: Partial<EvidenceItem> & { ruleKey: string } = {
           ...(allowsMultipleEvidencePhotos(rule.ruleKey) ? { id: evidence?.id || crypto.randomUUID() } : {}),
           ruleKey: rule.ruleKey,
           ruleName: rule.name,
@@ -137,7 +143,17 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
           ocrExtractedText: ocrText,
           qualityStatus: 'PASSED',
           capturedAt: new Date().toISOString(),
-        });
+        };
+        onSaveEvidence(savedItem);
+        // Check the photo in the background; the capture is never held up or blocked by it.
+        if (!isVideo && !capturedDocument) {
+          void checkPhotoRelevance(res.fileUri, rule.ruleKey, res.mimeType).then(result => {
+            if (!result || !mounted.current) return;
+            const checkedItem = { ...savedItem, aiAnalysisId: result.id, aiAnalysis: result };
+            onSaveEvidence(checkedItem);
+            if (needsReview(result.relevance)) setInvalidPhoto({ item: checkedItem, result });
+          });
+        }
       }
     } catch (err) {
       console.warn('Capture error in EvidenceCard:', err);
@@ -437,6 +453,28 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
       )}
 
       {/* Full screen inspection modal */}
+      <Modal visible={!!invalidPhoto} transparent animationType="fade" onRequestClose={() => setInvalidPhoto(null)}>
+        <View style={styles.invalidOverlay}>
+          <View style={styles.invalidBox} accessibilityRole="alert">
+            <Icon name="alert-circle" size={28} color={colors.warning} />
+            <Text style={styles.invalidTitle}>This photo may be invalid</Text>
+            <Text style={styles.invalidBody}>
+              {invalidPhoto?.result.relevance?.reason || `It may not show the requested ${rule.name} photo.`}
+            </Text>
+            <Text style={styles.invalidHint}>Replace it with a clear photo of {rule.name}, or keep it if this is correct.</Text>
+            <View style={styles.invalidActions}>
+              <TouchableOpacity style={[styles.invalidBtn, styles.invalidKeep]} onPress={() => setInvalidPhoto(null)} accessibilityRole="button">
+                <Text style={styles.invalidKeepText}>Keep anyway</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.invalidBtn, styles.invalidReplace]} accessibilityRole="button"
+                onPress={() => { setInvalidPhoto(null); void handleCapture(false); }}>
+                <Text style={styles.invalidReplaceText}>Replace photo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal
         visible={previewModalVisible}
         transparent
@@ -521,6 +559,17 @@ export const EvidenceRuleCard: React.FC<EvidenceCardProps & { evidenceItems: Evi
 };
 
 const styles = StyleSheet.create({
+  invalidOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  invalidBox: { width: '100%', maxWidth: 420, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, alignItems: 'center', gap: 8 },
+  invalidTitle: { fontSize: 17, fontWeight: '800', color: '#92400E', textAlign: 'center' },
+  invalidBody: { fontSize: 14, color: '#1F2937', textAlign: 'center' },
+  invalidHint: { fontSize: 12, color: '#6B7280', textAlign: 'center' },
+  invalidActions: { flexDirection: 'row', gap: 10, marginTop: 8, alignSelf: 'stretch' },
+  invalidBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+  invalidKeep: { borderWidth: 1, borderColor: '#9CA3AF', backgroundColor: '#FFFFFF' },
+  invalidKeepText: { fontWeight: '700', color: '#374151' },
+  invalidReplace: { backgroundColor: '#D71920' },
+  invalidReplaceText: { fontWeight: '800', color: '#FFFFFF' },
   card: {
     backgroundColor: colors.surface,
     borderRadius: spacing.borderRadius.lg,
