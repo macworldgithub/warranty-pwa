@@ -1,7 +1,7 @@
 import { useAuth } from '../../context/AuthContext';
 import { resolveMedia } from '../../../web/storage';
 import { EvidenceAiPanel } from './EvidenceAiPanel';
-import { needsReview } from './evidenceRelevance';
+import { needsReview, replacePrompt } from './evidenceRelevance';
 import { checkPhotoRelevance } from './photoCheck';
 import type { EvidenceAiResult } from './EvidenceAiPanel';
 import React, { useEffect, useRef, useState } from 'react';
@@ -457,9 +457,9 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
         <View style={styles.invalidOverlay}>
           <View style={styles.invalidBox} accessibilityRole="alert">
             <Icon name="alert-circle" size={28} color={colors.warning} />
-            <Text style={styles.invalidTitle}>This photo may be invalid</Text>
+            <Text style={styles.invalidTitle}>{replacePrompt(invalidPhoto?.result.relevance, rule.name)?.title || 'This photo may be invalid'}</Text>
             <Text style={styles.invalidBody}>
-              {invalidPhoto?.result.relevance?.reason || `It may not show the requested ${rule.name} photo.`}
+              {replacePrompt(invalidPhoto?.result.relevance, rule.name)?.body || `It may not show the requested ${rule.name} photo.`}
             </Text>
             <Text style={styles.invalidHint}>Replace it with a clear photo of {rule.name}, or keep it if this is correct.</Text>
             <View style={styles.invalidActions}>
