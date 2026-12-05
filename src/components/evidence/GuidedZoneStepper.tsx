@@ -1,4 +1,5 @@
 import { EvidenceAiPanel } from './EvidenceAiPanel';
+import { usePhotoCheck } from './PhotoCheckPrompt';
 import { VEHICLE_PHOTO_CATEGORIES, hasVehiclePhoto, evidenceRuleKeysMatch } from '../../services/vehiclePhotos';
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -49,6 +50,8 @@ export const GuidedZoneStepper: React.FC<GuidedZoneStepperProps> = ({
   const [isCapturing, setIsCapturing] = useState(false);
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
   const scrollRef = useRef<any>(null);
+  // Background check after capture, with a Keep or Replace prompt for a wrong, unrelated or unreadable photo.
+  const photoCheck = usePhotoCheck(onSaveEvidence);
 
   const currentZone = GUIDED_CAPTURE_ZONES[selectedZoneIndex];
 
@@ -100,33 +103,41 @@ export const GuidedZoneStepper: React.FC<GuidedZoneStepperProps> = ({
   }).length;
 
   // Handle Photo Capture
-  const handleCapture = async (fromGallery: boolean = false) => {
+  const handleCapture = async (fromGallery: boolean = false, zoneIndex: number = selectedZoneIndex) => {
+    const zone = GUIDED_CAPTURE_ZONES[zoneIndex];
     setIsCapturing(true);
     try {
       let res;
       if (fromGallery) {
         res = await cameraService.pickFromGallery(false);
       } else {
-        res = await cameraService.capturePhoto(currentZone.ruleKey);
+        res = await cameraService.capturePhoto(zone.ruleKey);
       }
 
       setIsCapturing(false);
 
       if (res.success && res.fileUri) {
-        onSaveEvidence({
-          ruleKey: currentZone.ruleKey,
-          ruleName: currentZone.name,
-          mediaType: 'image',
+        const savedItem = {
+          ruleKey: zone.ruleKey,
+          ruleName: zone.name,
+          mediaType: 'image' as const,
+          mimeType: res.mimeType,
           fileUri: res.fileUri,
           fileSize: res.fileSize || 1850000,
-          qualityStatus: 'PASSED',
+          qualityStatus: 'PASSED' as const,
           capturedAt: new Date().toISOString(),
-          oemFileName: `${roNumber ? roNumber.replace(/[^a-zA-Z0-9]/g, '') : 'CASE'}_${currentZone.shortLabel.replace(/\s+/g, '')}.jpg`,
-        });
+          oemFileName: `${roNumber ? roNumber.replace(/[^a-zA-Z0-9]/g, '') : 'CASE'}_${zone.shortLabel.replace(/\s+/g, '')}.jpg`,
+        };
+        onSaveEvidence(savedItem);
+        // Replace reopens the camera for this same zone, even after the stepper has moved on.
+        photoCheck.check(savedItem, res.fileUri, zone.name, () => {
+          setSelectedZoneIndex(zoneIndex);
+          void handleCapture(false, zoneIndex);
+        }, res.mimeType);
 
         // Automatically scroll & focus on the next unphotographed zone
         const nextIndex = GUIDED_CAPTURE_ZONES.findIndex(
-          (z, i) => i > selectedZoneIndex && !getZoneEvidence(z.ruleKey)
+          (z, i) => i > zoneIndex && !getZoneEvidence(z.ruleKey)
         );
         if (nextIndex !== -1) {
           setSelectedZoneIndex(nextIndex);
@@ -146,6 +157,7 @@ export const GuidedZoneStepper: React.FC<GuidedZoneStepperProps> = ({
 
   return (
     <View style={styles.cardContainer}>
+      {photoCheck.prompt}
       {/* Top Header Card matching screenshot */}
       <View style={styles.headerBlock}>
         <View style={styles.topHeaderRow}>
